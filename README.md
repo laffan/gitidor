@@ -202,6 +202,11 @@ from Cargo). After that `npm run ios:dev` or `npm run build:ios`. Set your
 development team in `src-tauri/tauri.conf.json` (`bundle.iOS.developmentTeam`)
 or `APPLE_DEVELOPMENT_TEAM`.
 
+To install on a paired iPad over Wi-Fi, run `pnpm install --frozen-lockfile`
+and `pnpm deploy:ipad` from the project root with Node.js 24 or newer. The
+command builds a signed IPA, installs it, and verifies the build on the iPad.
+If multiple iPads are paired, select one with `pnpm deploy:ipad --device "iPad name"`.
+
 **GitHub:** Settings → GitHub takes a fine-grained personal access token with
 **Contents: Read and write** on the repositories you edit (and Pages: read if
 you want custom domains found automatically). Public repositories clone without
@@ -259,8 +264,8 @@ Developed on Linux. Verified there:
   repository, not GitHub), with the console showing the backend's lines for
   each step.
 
-**Not yet built or run on macOS, an iPad or an iPhone.** The iOS pieces
-follow what idlewild-editor ships, but nothing here has been through Xcode.
+**On iPad:** `pnpm deploy:ipad` built and signed the release IPA with Xcode
+and verified the installed build on a physical iPad over Wi-Fi.
 See [docs/known-gaps.md](docs/known-gaps.md).
 
 ## Where things are

@@ -5,11 +5,9 @@ Most important first.
 
 ## Not verified
 
-1. **Never built for macOS, iPadOS or iOS.** Developed on Linux: the Rust
-   crate compiles and its tests pass there, and the Tauri app builds and starts
-   under WebKitGTK. Nothing has been through Xcode. The iOS-specific parts —
-   `-lz -liconv` on the link line, the UIScene manifest — are taken from
-   idlewild-editor, which does ship on iPad, but have not been exercised here.
+1. **Apple platform testing.** Xcode built and signed the release IPA, and
+   deployment over Wi-Fi was verified on a physical iPad. App behavior on
+   iPad, the macOS desktop build, and installation on iPhone still need testing.
 2. **The `gitidor://` scheme on WKWebView.** Works in WebKitGTK (inline
    images, draft and live preview, link-back were all exercised in the running
    app there); the host-based addresses (`local.<id>`, `live.<id>`) and loads

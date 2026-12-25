@@ -16,7 +16,8 @@
     "ios:init": "tauri ios init && node scripts/patch-ios-plist.mjs && node scripts/patch-ios-linker.mjs",
     "build:ios": "npm run ios:patch && tauri ios build --debug",
     "ios:patch": "node scripts/patch-ios-plist.mjs && node scripts/patch-ios-linker.mjs",
-    "ios:dev": "npm run ios:patch && tauri ios dev"
+    "ios:dev": "npm run ios:patch && tauri ios dev",
+    "deploy:ipad": "node scripts/deploy-ipad.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.0",
@@ -30,7 +31,7 @@
     "@fontsource/source-serif-4": "^5.2.0",
     "@lezer/highlight": "^1.2.0",
     "@lezer/markdown": "^1.6.0",
-    "@tauri-apps/api": "^2.12.0",
+    "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-opener": "^2.7.0",
     "markdown-it": "^14.1.0",
     "smol-toml": "^1.4.0",
