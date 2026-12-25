@@ -67,7 +67,14 @@ Most important first.
 - **Git LFS.** Not supported; LFS-tracked images arrive as pointer files.
 - **iPad status bar.** idlewild and hush hide it with a small Swift plugin
   (`tauri-plugin-ipad-chrome`); not ported.
-- **Renaming files** has a backend command but no interface yet.
+- **Renames are a deletion and a new file.** Git status here does not pair
+  them, so a renamed or moved post counts as two changes, and Discard changes
+  on it deletes the new file. The version in the last commit comes back by
+  discarding the old path's deletion in the Commit sheet.
+- **Renaming to the same name in other capitals** is refused as already
+  existing where the disk ignores case, as macOS does by default.
+- **Move offers only folders that exist**, and Rename and Move are only in
+  posts' menus, not uploads'. Links to a renamed post are not rewritten.
 - **Shortcut customisation.** hush lets every shortcut be rebound; here they
   are fixed to hush's defaults, listed in Settings → Shortcuts.
 - **Focus and typewriter modes** from hush/iA Writer are not ported.

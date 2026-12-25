@@ -20,11 +20,13 @@ src/                         the interface (TypeScript, no framework)
   lib/diff.ts                word-level differences for prose (Myers, paragraphs then words)
   lib/locate.ts              clicked preview text → offset in the markdown
   lib/published.ts           does a live page show a post's new version yet?
+  lib/rename.ts              the path a typed name or a chosen folder gives a post
   ui/                        the three columns, every sheet, the console
   ui/diff-view.ts            the word-level change view: dot tooltip, Commit and Rollback sheets
   ui/resize.ts               draggable column edges, remembered per device
   ui/side-foot.ts            the footer under both side columns: Settings, night vision, console
   ui/rollback.ts             the Rollback sheet
+  ui/rename-move.ts          the Rename and Move sheets, from a post's menu
   ui/upload-folder.ts        an upload folder: thumbnails or list, the + picker, drops
   ui/upload-menu.ts          an upload's menu and markdown; which files are pictures, video, sound
   ui/media-view.ts           a picture, video or sound shown in the editor column
@@ -76,6 +78,13 @@ Tauri's `app_data_dir` (the app container on iOS):
 Writes go to a temporary file renamed over the target, so a killed app leaves
 the previous version, not half a file. The editor saves 800 ms after typing
 stops, on ⌘S, and when the app goes to the background.
+
+**Renaming and moving** are one operation, `rename_file`, which refuses a path
+that is taken. If the post is open, `actions.renameFile` saves it first and
+then changes the open file's path in place, so the editor keeps its caret and
+undo history and only looks its images and uploads up again (`relink`). A save
+that comes due during the rename waits for it; otherwise it would write the
+old path and bring the old file back.
 
 ## Git
 

@@ -4,7 +4,7 @@
 // published site, from the globe beside the repository's name (site-view.ts).
 
 import { h, iconButton } from "../lib/dom";
-import { emit, knownFile, on, repoById, store } from "../lib/store";
+import { emit, knownFile, on, repoById, store, type OpenFile } from "../lib/store";
 import * as actions from "../lib/actions";
 import { api, openExternal } from "../lib/ipc";
 import { body } from "../lib/frontmatter";
@@ -77,11 +77,15 @@ export function editorColumn(): HTMLElement {
   if (import.meta.env.DEV) (window as unknown as { __gitidorEditor: EditorHandle }).__gitidorEditor = editor;
 
   let loadedKey = "";
+  let loaded: OpenFile | null = null;
   function load() {
     const f = store.openFile;
     const key = f ? `${f.repoId}:${f.path}` : "";
     empty.hidden = !!f;
     editor!.view.dom.hidden = !f;
+    // Renaming the open post gives the same open file another path.
+    const renamed = !!f && f === loaded && key !== loadedKey;
+    loaded = f;
     if (!f) {
       loadedKey = "";
       title.replaceChildren();
@@ -92,13 +96,16 @@ export function editorColumn(): HTMLElement {
     const repo = repoById(f.repoId);
     if (key !== loadedKey) {
       loadedKey = key;
-      editor!.load({
-        text: f.text,
-        resolveImage: repo ? (src) => assetUrl(repo, f.path, src) : null,
-        importImage: repo ? (file) => importImage(repo.id, f.path, file) : null,
+      const links = {
+        resolveImage: repo ? (src: string) => assetUrl(repo, f.path, src) : null,
+        importImage: repo ? (file: File) => importImage(repo.id, f.path, file) : null,
         uploadLinker: repo ? uploadLinkerFor(repo.id, f.path) : null,
-      });
-      requestAnimationFrame(() => editor!.focus());
+      };
+      if (renamed) editor!.relink(links);
+      else {
+        editor!.load({ text: f.text, ...links });
+        requestAnimationFrame(() => editor!.focus());
+      }
     } else if (editor!.view.state.doc.toString() !== f.text) {
       editor!.replaceText(f.text);
     }

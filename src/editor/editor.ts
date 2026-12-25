@@ -79,6 +79,9 @@ export interface EditorFile {
 export interface EditorHandle {
   view: EditorView;
   load(file: EditorFile): void;
+  /** The file has a new path: find its images and uploads from there, keeping
+   *  the text, caret and history. */
+  relink(file: Omit<EditorFile, "text">): void;
   /** Replace the text without losing the caret or history, after a pull. */
   replaceText(text: string): void;
   setAppearance(a: EditorAppearance): void;
@@ -119,6 +122,8 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
     return true;
   };
 
+  const fileExt = (): Extension => [imageResolver.of(current?.resolveImage ?? null), uploadLinker.of(current?.uploadLinker ?? null)];
+
   const extensions = (): Extension => [
     history(),
     drawSelection(),
@@ -139,7 +144,7 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
     keymap.of([...baseKeymap, ...historyKeymap, ...searchKeymap]),
     placeholder("Start writing…"),
     look.of(lookExt(appearance)),
-    fileConf.of([imageResolver.of(current?.resolveImage ?? null), uploadLinker.of(current?.uploadLinker ?? null)]),
+    fileConf.of(fileExt()),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !quiet) onChange(u.state.doc.toString());
     }),
@@ -170,6 +175,10 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
       current = file;
       view.setState(EditorState.create({ doc: file.text, extensions: extensions() }));
       view.scrollDOM.scrollTop = 0;
+    },
+    relink(file) {
+      current = { ...file, text: view.state.doc.toString() };
+      view.dispatch({ effects: fileConf.reconfigure(fileExt()) });
     },
     replaceText(text) {
       quiet = true;

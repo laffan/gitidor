@@ -20,6 +20,7 @@ import { publicAddress, splitPublicUrl } from "../lib/site";
 import { openCommit } from "./commit";
 import { changeTooltip } from "./diff-view";
 import { resizeHandle } from "./resize";
+import { openMove, openRename } from "./rename-move";
 import { uploadSection } from "./upload-folder";
 
 const narrow = typeof window !== "undefined" ? window.matchMedia("(max-width: 1080px)") : null;
@@ -220,6 +221,8 @@ function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
       oncontextmenu: (e: MouseEvent) => {
         e.preventDefault();
         openMenu(e.currentTarget as HTMLElement, [
+          { label: "Rename…", icon: "edit", run: () => openRename(repo, f) },
+          { label: "Move…", icon: "folder", run: () => void openMove(repo, f) },
           { label: "Open", icon: "file", run: () => void actions.openFile(repo.id, f.path) },
           ...(f.url ? [{ label: "Open on the site", icon: "globe", run: () => void openExternal(publicAddress(repo, f.url!) ?? "") }] : []),
           ...(f.change ? [{ label: "Discard changes…", icon: "undo", run: () => void discard(repo, f) }] : []),

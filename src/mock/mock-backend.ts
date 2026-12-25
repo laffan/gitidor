@@ -543,7 +543,14 @@ const handlers: Record<string, Handler> = {
     files[String(a.id)][path] = String(a.content);
     return path;
   },
-  rename_file: () => undefined,
+  rename_file: (a) => {
+    const tree = files[String(a.id)];
+    const [from, to] = [String(a.from), String(a.to)];
+    if (to in tree) throw `${to} already exists`;
+    if (!(from in tree)) throw `Cannot rename ${from}: there is no such file`;
+    tree[to] = tree[from];
+    delete tree[from];
+  },
   delete_file: (a) => void delete files[String(a.id)][String(a.path)],
   import_asset: (a) => {
     const id = String(a.id);

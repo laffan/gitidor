@@ -417,6 +417,19 @@ mod tests {
     }
 
     #[test]
+    fn a_rename_moves_the_file_and_never_replaces_one() {
+        let root = repo();
+        rename(&root, "posts/untitled-note.md", "posts/2020/note.md").unwrap();
+        assert_eq!(read(&root, "posts/2020/note.md").unwrap(), "no title");
+        assert!(!root.join("posts/untitled-note.md").exists());
+        let taken = rename(&root, "posts/2020/note.md", "posts/2010-03-14--crickets.md").unwrap_err();
+        assert_eq!(taken, "posts/2010-03-14--crickets.md already exists");
+        assert_eq!(read(&root, "posts/2020/note.md").unwrap(), "no title");
+        assert!(rename(&root, "posts/2020/note.md", "../note.md").is_err());
+        assert!(rename(&root, "posts/gone.md", "posts/here.md").is_err());
+    }
+
+    #[test]
     fn files_are_written_created_and_kept_inside() {
         let root = repo();
         write(&root, "posts/new/one.md", "hello").unwrap();

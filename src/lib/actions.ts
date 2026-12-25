@@ -389,9 +389,14 @@ export function editText(text: string) {
   saveTimer = setTimeout(() => void flushSave(), Math.max(250, store.settings.autosaveMs || 800));
 }
 
+/** A rename under way. A save waits for it, so that it lands at the file's
+ *  new path instead of bringing the old one back. Never rejects. */
+let renaming: Promise<void> | null = null;
+
 export async function flushSave() {
   clearTimeout(saveTimer);
   const f = store.openFile;
+  if (renaming) await renaming;
   if (!f || f.text === f.saved) {
     if (f && f.state === "editing") {
       f.state = "saved";
@@ -586,6 +591,36 @@ export async function createPost(repoId: string, folder: string, title: string) 
   } catch (e) {
     toast((e as Error).message, "error");
   }
+}
+
+/**
+ * Give a post another path: a new name, a new folder, or both. If it is the
+ * open post it stays open, with its caret, undo history and any typing not
+ * saved yet. Throws the reason if it cannot be done, for the sheet to show.
+ */
+export async function renameFile(repoId: string, from: string, to: string) {
+  await flushSave();
+  const work = (async () => {
+    await api.renameFile(repoId, from, to);
+    const f = store.openFile;
+    if (f?.repoId === repoId && f.path === from) {
+      f.path = to;
+      remember();
+    }
+    if (store.siteHit?.repoId === repoId && store.siteHit.path === from) store.siteHit = { repoId, path: to };
+  })();
+  renaming = work.catch(() => undefined);
+  try {
+    await work;
+  } finally {
+    renaming = null;
+  }
+  log.info("files", `Renamed ${from} to ${to}`, repoId);
+  // Every folder: chosen folders can be inside one another, and a move
+  // changes two of them.
+  await loadFolders(repoId);
+  await refreshStatus(repoId);
+  emit("file", "files", "browser");
 }
 
 export async function deleteFile(repoId: string, path: string, folder: string, kind: "content" | "upload" = "content") {

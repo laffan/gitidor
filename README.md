@@ -51,9 +51,13 @@ pointer on a dot to see what changed in that file since the last commit, word
 by word: deletions struck through in red, insertions highlighted in green.
 When the repository has changes, a **Commit** button with their count sits
 across from its name. The ☰ across from a folder's name has New post, Refresh
-and Remove. **Add Folder** is always last. Its switch chooses the kind of
-folder: a **content folder** (posts; the picker counts each folder's markdown
-and marks the ones the site's config says hold posts) or an **upload folder**.
+and Remove. Right-clicking a post has **Rename** (its file name; the title is
+in the post), **Move** (to another folder in the repository), Open, Open on
+the site, Discard changes and Delete. Renaming or moving the open post keeps
+it open, caret and undo history included. **Add Folder** is always last. Its
+switch chooses the kind of folder: a **content folder** (posts; the picker
+counts each folder's markdown and marks the ones the site's config says hold
+posts) or an **upload folder**.
 
 An **upload folder** lists every file in it — images as thumbnails, other
 files by type — as icons, or as a list from its ☰ menu. The **+** beside the ☰
@@ -242,12 +246,13 @@ Developed on Linux. Verified there:
 - **Frontend tests** — asset resolution, frontmatter in both formats and its
   line-by-line validation, new-post naming and templates; the word-level diff,
   finding clicked preview text in the markdown, telling whether a live page
-  shows a post's new version, and that the click script is the same in the
-  draft preview and in live pages.
+  shows a post's new version, renaming and moving posts (what is typed
+  meanwhile is saved at the new path), and that the click script is the same
+  in the draft preview and in live pages.
 - **In Chromium against the mock** — every column and sheet at desktop, iPad
   and iPhone widths, light and dark; hush's shortcuts acting on text; autosave,
-  the commit sheet and new posts; the change tooltip, the Roll back submenu and
-  sheet, dragging column edges, night vision over the preview, clicking draft
+  the commit sheet and new posts; renaming and moving the open post; the
+  change tooltip, the Roll back submenu and sheet, dragging column edges, night vision over the preview, clicking draft
   preview text to move the editor, and the live preview's note through an
   edit, a push, and the page catching up (with a stand-in page that reports
   its text as the proxy's script does). The site browser from the globe, with
