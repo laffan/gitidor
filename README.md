@@ -39,7 +39,8 @@ vision** and the **Console** button. They are in a footer the repositories and
 Files columns share, so they stay in reach when the repositories are hidden.
 
 **Files.** The folders you chose, each listing its markdown files newest
-first, with titles from frontmatter and a dot for anything changed. The
+first, with titles from frontmatter, each file's path in the repository under
+its title, and a dot for anything changed. The
 **globe** beside the repository's name shows the published site, from its
 home page, in the editor column in place of the post, in the live preview's
 small browser (back, forward, reload, the address). When a page is one a file
@@ -51,8 +52,12 @@ pointer on a dot to see what changed in that file since the last commit, word
 by word: deletions struck through in red, insertions highlighted in green.
 When the repository has changes, a **Commit** button with their count sits
 across from its name. The ☰ across from a folder's name has New post, Refresh
-and Remove. Right-clicking a post has **Rename** (its file name; the title is
-in the post), **Move** (to another folder in the repository), Open, Open on
+and Remove. **New post** asks for a title and starts the file the way the
+folder's recent posts are written: named as they are, with the frontmatter
+fields they commonly have, in their order and format. The title and date are
+filled in if those posts have them (where they do not, the title is only the
+file's name), and the rest are blank. Right-clicking a post has **Rename** (its
+file name; the title is in the post), **Move** (to another folder in the repository), Open, Open on
 the site, Discard changes and Delete. Renaming or moving the open post keeps
 it open, caret and undo history included. **Add Folder** is always last. Its
 switch chooses the kind of folder: a **content folder** (posts; the picker
@@ -69,7 +74,8 @@ out. Clicking a picture, video or sound file shows it in the editor column in
 place of the post, with its size, dimensions or length, and the address the
 site serves it at; **Insert into post** puts its markdown at the post's caret,
 and Esc or × goes back to the post. Clicking any other file (or right-clicking
-any file) opens its menu: Insert into post, Copy markdown, Delete. Dragging a
+any file) opens its menu: Insert into post, Copy markdown, Copy filename,
+Copy filepath (where it is in the repository), Delete. Dragging a
 file into the editor inserts it too. In the picker, the folders the site maps image URLs to
 are marked.
 

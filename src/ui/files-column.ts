@@ -209,8 +209,6 @@ function folderSection(repo: RepoRecord, folder: string): HTMLElement {
 function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
   const open = store.openFile?.repoId === repo.id && store.openFile.path === f.path;
   const hit = store.siteHit?.repoId === repo.id && store.siteHit.path === f.path;
-  const within = f.path.slice(folder.length + 1);
-  const sub = [f.date, within !== f.name ? within : f.name].filter(Boolean).join(" · ");
   return h(
     "button",
     {
@@ -246,7 +244,7 @@ function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
       h("span", null, f.title || f.name),
       f.change ? changeDot(repo, f) : null,
     ),
-    h("div", { class: "sub" }, sub, f.draft ? " · draft" : ""),
+    h("div", { class: "sub" }, f.path, f.draft ? " · draft" : ""),
   );
 }
 
@@ -262,6 +260,6 @@ async function discard(repo: RepoRecord, f: FileEntry) {
 }
 
 async function newPost(repo: RepoRecord, folder: string) {
-  const title = await promptModal("New post", "Title", "", "Create", `In ${folder}, named and laid out like the newest post there.`);
+  const title = await promptModal("New post", "Title", "", "Create", `In ${folder}, named and laid out like the recent posts there.`);
   if (title) await actions.createPost(repo.id, folder, title);
 }

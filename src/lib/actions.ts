@@ -5,7 +5,7 @@ import { api } from "./ipc";
 import { emit, folderKey, knownFile, repoById, store } from "./store";
 import type { RepoStatus, RollbackPlan, SiteProfile } from "./types";
 import { toast } from "../ui/toast";
-import { newPostName, newPostText, todayIso } from "./frontmatter";
+import { newPostName, newPostText, templatePosts, todayIso } from "./frontmatter";
 import { log } from "./log";
 import { splitPublicUrl } from "./site";
 import { aiReady, checkFor, routeLabel, unconfirmed } from "./preview-links";
@@ -574,14 +574,13 @@ export function commitMessage(paths: string[]): string {
 
 export async function createPost(repoId: string, folder: string, title: string) {
   const list = store.files[folderKey(repoId, folder)] ?? [];
-  // The newest post is the template: its frontmatter keys, its format.
-  const newest = list.find((f) => f.path.split("/").length === folder.split("/").length + 1) ?? list[0];
-  let sample: string | null = null;
-  if (newest) sample = await api.readFile(repoId, newest.path).catch(() => null);
-  const date = todayIso();
+  const read = await Promise.all(templatePosts(list, folder).map((f) => api.readFile(repoId, f.path).catch(() => null)));
+  const now = new Date();
+  const date = todayIso(now);
   const siblings = list.filter((f) => f.path.startsWith(`${folder}/`) && !f.path.slice(folder.length + 1).includes("/")).map((f) => f.name);
   const name = newPostName(siblings, title, date);
-  const text = newPostText(sample, title, date);
+  const typed = repoById(repoId)?.site?.generator === "astro";
+  const text = newPostText(read.filter((t) => t !== null), title, now, typed);
   try {
     const path = await api.createFile(repoId, folder, name, text);
     log.info("files", `Created ${path}`, repoId);

@@ -3,8 +3,8 @@
 // (Hugo's other convention). Parsed for display and for new-post templates;
 // the editor never rewrites a file's frontmatter on its own.
 
-import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
-import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import { Document, isMap as isYamlMap, isScalar, isSeq, parse as parseYaml, parseDocument, Scalar, type YAMLMap } from "yaml";
+import { parse as parseToml, stringify as stringifyToml, TomlDate } from "smol-toml";
 
 export type FrontFormat = "yaml" | "toml";
 
@@ -171,33 +171,198 @@ export function slugify(text: string): string {
     .slice(0, 80);
 }
 
+// ── new posts ───────────────────────────────────────────────────────────────
+
+type Fields = Record<string, unknown>;
+
+/** How many of a folder's newest posts a new one is modelled on. */
+const TEMPLATE_POSTS = 30;
+
+/** Fields that say when a post was published, so a new one gets today. */
+const DATE_KEY = /^(date|pub_?date|publish_?date|date_?published|published(_?(at|on|date))?|(date_?)?created(_?(at|on))?)$/i;
+
 /**
- * A new post's text, shaped like the newest post in the folder: the same
- * frontmatter format, and the same string fields left empty to fill in. The
- * title and date are set; lists come over empty; anything else is left out
- * rather than copied, since a copied `draft: false` or `featured: true` is a
- * decision nobody made.
+ * The posts to model a new one on, given a folder's listing (newest first):
+ * those directly in it, or, where every post has a folder of its own, those.
+ * A section's index page or a README beside the posts is not a post.
  */
-export function newPostText(sample: string | null, title: string, date: string): string {
-  const fm = sample ? parseFrontmatter(sample) : null;
-  const format: FrontFormat = fm?.format ?? "yaml";
-  const out: Record<string, unknown> = {};
-  const keys = fm && !fm.error ? Object.keys(fm.data) : ["title", "date"];
-  if (!keys.includes("title")) keys.unshift("title");
-  if (!keys.some((k) => k.toLowerCase() === "date")) keys.splice(1, 0, "date");
-  for (const key of keys) {
-    const sampleValue = fm?.data[key];
-    if (key === "title") out[key] = title;
-    else if (key.toLowerCase() === "date") out[key] = date;
-    else if (Array.isArray(sampleValue)) out[key] = [];
-    else if (typeof sampleValue === "string") out[key] = "";
+export function templatePosts<T extends { path: string; name: string }>(files: T[], folder: string): T[] {
+  const isDirect = (f: T) => f.path === `${folder}/${f.name}`;
+  const posts = files.filter((f) => !(isDirect(f) && /^(_?index|readme)\.[^.]+$/i.test(f.name)));
+  const direct = posts.filter(isDirect);
+  return (direct.length ? direct : posts).slice(0, TEMPLATE_POSTS);
+}
+
+const isFields = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
+
+/** The value that comes up most, and how often; the newest of equals. */
+function mostCommon<T>(values: T[]): { value: T; count: number } | null {
+  const seen = new Map<string, { value: T; count: number }>();
+  for (const value of values) {
+    const key = JSON.stringify(value) ?? "";
+    const entry = seen.get(key);
+    if (entry) entry.count++;
+    else seen.set(key, { value, count: 1 });
   }
-  if (format === "toml") {
-    return `+++\n${stringifyToml(out).trim()}\n+++\n\n`;
+  let best: { value: T; count: number } | null = null;
+  for (const entry of seen.values()) if (!best || entry.count > best.count) best = entry;
+  return best;
+}
+
+/**
+ * The fields worth giving a new post, blank, in the order the posts have
+ * them: those at least a quarter of the posts have.
+ */
+function blankFields(posts: Fields[], typed: boolean): Fields {
+  const common = new Set(posts.flatMap((p) => Object.keys(p)).filter((key) => key && posts.filter((p) => key in p).length * 4 >= posts.length));
+  // The fullest post sets the order; a field it lacks goes after whatever it
+  // follows in a post that has it.
+  const order: string[] = [];
+  const rows = posts.map((p) => Object.keys(p).filter((k) => common.has(k))).sort((a, b) => b.length - a.length);
+  for (const row of rows) {
+    row.forEach((key, i) => {
+      if (!order.includes(key)) order.splice(i ? order.indexOf(row[i - 1]) + 1 : 0, 0, key);
+    });
   }
-  // Dates as plain scalars, the way people write them by hand.
-  const yaml = stringifyYaml(out, { lineWidth: 0 }).replace(/^(date: )"(\d{4}-\d{2}-\d{2})"$/m, "$1$2");
-  return `---\n${yaml.trim()}\n---\n\n`;
+  const out: Fields = {};
+  for (const key of order) {
+    const value = blankValue(key, posts.filter((p) => key in p).map((p) => p[key]), posts.length, typed);
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * What a field starts as in a new post: the value nearly every post gives it
+ * (`layout: post`, `author: …`), else an empty one of the same kind. Null is
+ * a field with nothing after it; undefined leaves the field out.
+ */
+function blankValue(key: string, values: unknown[], posts: number, typed: boolean): unknown {
+  const usual = mostCommon(values)!;
+  const nearlyAll = (n: number) => posts > 1 && n >= posts * 0.9;
+  // An empty layout breaks the page, so that one is never left blank.
+  if (nearlyAll(usual.count) || key === "layout") return usual.value;
+  const like = values.find((v) => v !== null && v !== undefined);
+  // A flag only some posts have means something by being there; one they all
+  // have is part of the format, and starts as it usually is.
+  if (typeof like === "boolean") return nearlyAll(values.length) ? usual.value : undefined;
+  // Not `[]` if it can be helped: templates that ask `{% if tag %}` take an
+  // empty list for a tag, and can fail to build the site over it.
+  if (Array.isArray(like)) return typed ? [] : null;
+  if (isFields(like)) {
+    const inner = blankFields(values.filter(isFields), typed);
+    return Object.keys(inner).length ? inner : undefined;
+  }
+  // An empty string is no date, to a site that checks.
+  if (typeof like === "string" && !(typed && /^\d{4}-\d{2}-\d{2}([Tt ]|$)/.test(like))) return "";
+  return null;
+}
+
+/**
+ * Now, written the way an existing post writes its date: the day alone, or
+ * with the time, in the same zone. A time of midnight is a day written long,
+ * and stays midnight.
+ */
+function stampLike(like: string | Date | undefined, now: Date): string | Date {
+  const text = like instanceof Date ? like.toISOString() : (like ?? "").trim();
+  const m = /^\d{4}-\d{2}-\d{2}([Tt]| +)(\d{2}:\d{2})(:\d{2})?(\.\d+)?( *)([Zz]|[+-]\d{2}:?\d{2})?$/.exec(text);
+  let stamp = todayIso(now);
+  if (m) {
+    const [, gap, time, seconds, fraction, zoneGap, zone] = m;
+    if (time === "00:00" && !/[1-9]/.test(`${seconds ?? ""}${fraction ?? ""}`)) stamp += text.slice(10);
+    else {
+      const minutes = !zone
+        ? -now.getTimezoneOffset()
+        : /z/i.test(zone)
+          ? 0
+          : (zone[0] === "-" ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(-2)));
+      const clock = new Date(now.getTime() + minutes * 60000).toISOString();
+      stamp = `${clock.slice(0, 10)}${gap}${clock.slice(11, 16)}${seconds ? clock.slice(16, 19) : ""}${fraction ? fraction.replace(/\d/g, "0") : ""}${zoneGap}${zone ?? ""}`;
+    }
+  }
+  return like instanceof Date ? new TomlDate(stamp) : stamp;
+}
+
+/**
+ * A new post's text, with frontmatter in the format of the folder's existing
+ * posts (`samples`, newest first): YAML or TOML, the fields they commonly
+ * have in the order they have them, quoted as they do it. A title and a date
+ * are filled in if the posts have them, a value nearly all of them share is
+ * kept, and the rest are blank. One post is not enough to go by when there
+ * are more: the newest may lack fields the others have, or have some they do
+ * not, and each new post made from it would be the same.
+ *
+ * `typed` is for a site that checks each field's type (Astro's collections),
+ * where a field with nothing after it is an error. TOML cannot write one.
+ */
+export function newPostText(samples: string[], title: string, now = new Date(), typed = false): string {
+  const all = samples.map((text) => ({ text, fm: parseFrontmatter(text) })).flatMap(({ text, fm }) => (fm ? [{ ...fm, text }] : []));
+  const format = mostCommon(all.map((f) => f.format))?.value ?? "yaml";
+  const posts = all.filter((f) => f.format === format && !f.error && Object.keys(f.data).length);
+  const valued = typed || format === "toml";
+  let fields = blankFields(posts.map((p) => p.data), valued);
+  if (!Object.keys(fields).length) fields = { title, date: null };
+
+  let opening = "";
+  const titleKey = Object.keys(fields).find((k) => k.toLowerCase() === "title");
+  if (titleKey) fields[titleKey] = title;
+  // Posts without a title field may have it as a heading; otherwise the file
+  // name is all the title they have.
+  else if (posts.filter((p) => /^\s*# /.test(p.text.slice(p.end))).length * 2 > posts.length) opening = `# ${title}\n\n`;
+  for (const key of Object.keys(fields)) {
+    // `published: true` is a flag, not a date.
+    if (!DATE_KEY.test(key) || typeof fields[key] === "boolean") continue;
+    fields[key] = stampLike(posts.map((p) => p.data[key]).find((v) => typeof v === "string" || v instanceof Date) as string | Date | undefined, now);
+  }
+  if (valued) fields = withoutNulls(fields);
+  return format === "toml" ? `+++\n${tomlLike(fields, posts)}\n+++\n\n${opening}` : `---\n${yamlLike(fields, posts, typed)}\n---\n\n${opening}`;
+}
+
+function withoutNulls(fields: Fields): Fields {
+  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null).map(([k, v]) => [k, isFields(v) ? withoutNulls(v) : v]));
+}
+
+/**
+ * Fields as YAML, each in the style of the newest post that has a value for
+ * it: quoted or not, a list on one line or one item a line. Where values are
+ * not quoted a blank one is nothing at all, ready to be typed after the colon.
+ */
+function yamlLike(fields: Fields, posts: Frontmatter[], typed: boolean): string {
+  // Written as they are: the library quotes a string that looks like a date,
+  // and an empty one, where people do not.
+  const verbatim: string[] = [];
+  const asIs = (text: string) => new Scalar(`__verbatim${verbatim.push(text) - 1}__`);
+  const style = (map: YAMLMap, likes: YAMLMap[]) => {
+    for (const pair of map.items) {
+      const found = likes.map((m) => m.get((pair.key as Scalar).value, true) as unknown);
+      const says = (n: unknown) => (isSeq(n) || isYamlMap(n) ? n.items.length > 0 : isScalar(n) && n.value !== null && n.value !== "");
+      const like = found.find(says) ?? found.find((n) => isSeq(n) || isYamlMap(n) || (isScalar(n) && n.value !== null));
+      const value = pair.value;
+      if (isYamlMap(value)) style(value, found.filter((n) => isYamlMap(n)));
+      else if (isSeq(value)) value.flow = !isSeq(like) || !!like.flow;
+      else if (isScalar(value) && value.value === null && !isSeq(like)) pair.value = asIs("");
+      else if (isScalar(value) && typeof value.value === "string") {
+        if (isScalar(like) && (like.type === "QUOTE_DOUBLE" || like.type === "QUOTE_SINGLE")) value.type = like.type;
+        else if (value.value === "" ? !typed : /^\d{4}-\d{2}-\d{2}/.test(value.value)) pair.value = asIs(value.value);
+      }
+    }
+  };
+  const doc = new Document(fields);
+  style(doc.contents as unknown as YAMLMap, posts.map((p) => parseDocument(p.raw).contents).filter((c) => isYamlMap(c)));
+  return doc
+    .toString({ lineWidth: 0, nullStr: "", flowCollectionPadding: false })
+    .replace(/: +$/gm, ":")
+    .replace(/\n+$/, "")
+    .replace(/__verbatim(\d+)__/g, (_, n) => verbatim[Number(n)]);
+}
+
+/** Fields as TOML, with single quotes where the posts use them. */
+function tomlLike(fields: Fields, posts: Frontmatter[]): string {
+  const singleQuoted = (key: string) => posts.map((p) => new RegExp(`^${key}\\s*=\\s*(.)`, "m").exec(p.raw)?.[1]).find(Boolean) === "'";
+  return stringifyToml(fields)
+    .trim()
+    .replace(/^([\w-]+) = "([^"\\']*)"$/gm, (line, key: string, value: string) => (singleQuoted(key) ? `${key} = '${value}'` : line))
+    .replace(/^([\w-]+ = \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})\.000/gm, "$1");
 }
 
 /**

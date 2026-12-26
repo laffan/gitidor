@@ -1,7 +1,7 @@
 // What can be done with a file in an upload folder, from its menu in the
 // Files column or from the media viewer: put it in the open post, copy its
-// markdown, discard its changes, delete it. And which files are pictures,
-// video or sound, which the viewer shows.
+// markdown, name or path, discard its changes, delete it. And which files are
+// pictures, video or sound, which the viewer shows.
 
 import { store } from "../lib/store";
 import * as actions from "../lib/actions";
@@ -45,6 +45,13 @@ export function insertIntoPost(repo: RepoRecord, f: UploadEntry) {
   view.focus();
 }
 
+function copy(text: string) {
+  void navigator.clipboard?.writeText(text).then(
+    () => toast("Copied."),
+    () => toast("Could not reach the clipboard.", "error"),
+  );
+}
+
 export function uploadMenuItems(repo: RepoRecord, folder: string, f: UploadEntry, opts: { heading?: boolean; preview?: boolean } = {}): MenuItem[] {
   const postOpen = store.openFile?.repoId === repo.id;
   return [
@@ -60,16 +67,9 @@ export function uploadMenuItems(repo: RepoRecord, folder: string, f: UploadEntry
         insertIntoPost(repo, f);
       },
     },
-    {
-      label: "Copy markdown",
-      icon: "copy",
-      run: () => {
-        void navigator.clipboard?.writeText(markdownFor(repo, f)).then(
-          () => toast("Copied."),
-          () => toast("Could not reach the clipboard.", "error"),
-        );
-      },
-    },
+    { label: "Copy markdown", icon: "copy", run: () => copy(markdownFor(repo, f)) },
+    { label: "Copy filename", icon: "copy", title: f.name, run: () => copy(f.name) },
+    { label: "Copy filepath", icon: "copy", title: f.path, run: () => copy(f.path) },
     ...(f.change
       ? [
           {

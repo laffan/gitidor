@@ -228,6 +228,34 @@ which bounds memory on a rewritten file. The older text comes from
 `repo_show` (a file as HEAD, `origin/<branch>` or a plan's base has it); the
 newer one is the editor's text for the open file and the disk's otherwise.
 
+## New posts
+
+`newPostText` in `lib/frontmatter.ts` models a new post's frontmatter on the
+folder's 30 newest posts (`templatePosts`), not on the newest alone: that one
+may lack fields the others have, or have some they do not, and would pass
+either on to every post made after it. The rules:
+
+- YAML or TOML, whichever more of them use. Posts with none, or with an error
+  in it, are not counted.
+- A field is included when a quarter of the posts have it, `title` and `date`
+  like any other. The post with the most of them sets the order.
+- The title is what was typed. Posts with no title field may open with a
+  `# heading` instead, and then so does the new one; otherwise the file name
+  is all that carries it. `date`, `pubDate` and the like get today, in the
+  form the posts write it (day alone, or a time in the same zone).
+- A value at least nine in ten posts share is kept (`layout: post`,
+  `draft: false`). A `layout` is never blank, since that breaks the page.
+- A true/false field only some posts have is left out, since being there is
+  what it means.
+- Anything else is blank: `""` where the newest post with a value has it in
+  quotes, nothing after the key otherwise. Not `tag: []` for a list: a template
+  that tests `{% if tag %}` takes an empty list for a tag, and on
+  `laffan/blog.natelaffan.com` that stops the whole site building. TOML has no
+  null, and Astro's schemas reject it, so there text is `""`, a list `[]`, and
+  a number is left out.
+
+With no frontmatter to go by, a post gets `title` and `date`.
+
 ## Frontmatter validation
 
 `frontmatterIssues` in `lib/frontmatter.ts` parses the block with `yaml`'s

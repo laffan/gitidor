@@ -58,6 +58,8 @@ There is a bench at the top. Someone has carved ==a date== into it that is older
 title: Lisboa
 date: 2026-09-14
 summary: Trams, tiles and the long way up
+tags:
+  - travel
 ---
 Every street in Lisbon is uphill, including, somehow, the ones that go down.
 
