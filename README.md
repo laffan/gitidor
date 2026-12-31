@@ -44,8 +44,8 @@ its title, and a dot for anything changed. Only the files scroll: every
 folder's name stays in view, stacked at the top of the column or the bottom
 once its files have gone past, and clicking one whose files are out of view
 goes to them (clicking it again closes the folder). Hold **⌘** and rest the
-pointer on a file to see the start of it beside the column, or an upload's
-picture; move down the list with ⌘ held to skim a folder. **Search posts**
+pointer on a post to see its frontmatter and the start of its text beside the
+column, or on an upload to see its picture; move down the list with ⌘ held to skim a folder. **Search posts**
 looks in file names, frontmatter and text for what is typed, in any capitals,
 and shows the lines it found with the matches highlighted; a post opened from
 a search has them highlighted too, and opens at the first. Uploads are found

@@ -55,6 +55,16 @@ export function parseFrontmatter(text: string): Frontmatter | null {
   return { format: found.format, raw, end: found.end, data, error };
 }
 
+/** A field's value on one line, for reading: a list with commas, a table as
+ *  its own `key: value` pairs, nothing for a field left blank. */
+export function fieldText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString(); // smol-toml's, which gives it as written.
+  if (Array.isArray(value)) return value.map(fieldText).join(value.some((v) => v && typeof v === "object") ? "; " : ", ");
+  if (typeof value === "object") return Object.entries(value).map(([key, v]) => `${key}: ${fieldText(v)}`).join(", ");
+  return String(value).trim();
+}
+
 export interface FrontmatterIssue {
   /** 1-based line number in the whole file. */
   line: number;

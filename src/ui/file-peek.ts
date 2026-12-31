@@ -1,12 +1,12 @@
 // Holding ⌘ (Ctrl on other keyboards) over a file in the Files column shows
-// the file beside it: the start of a post as a reader would see it, or an
-// upload's picture. Moving to the next file moves the preview along, so a
+// the file beside it: a post's frontmatter and the start of it as a reader
+// would see it, or an upload's picture. Moving to the next file moves the preview along, so a
 // folder can be skimmed without opening anything.
 
 import MarkdownIt from "markdown-it";
 import { h, isMac, peekKey } from "../lib/dom";
 import { api } from "../lib/ipc";
-import { parseFrontmatter } from "../lib/frontmatter";
+import { fieldText, parseFrontmatter, type Frontmatter } from "../lib/frontmatter";
 import { highlight } from "../lib/search";
 import { activeRepo, folderKey, knownFile, store } from "../lib/store";
 import type { RepoRecord } from "../lib/types";
@@ -46,6 +46,20 @@ export function readable(html: string, image: (src: string) => string | null, qu
   return [...new DOMParser().parseFromString(html, "text/html").body.childNodes].flatMap(copy);
 }
 
+/** A post's fields in their own order, but for the title when `heading` is
+ *  already it. Frontmatter that does not parse is shown as it is written. */
+export function frontCard(front: Frontmatter | null, heading: string, query = ""): HTMLElement | null {
+  if (!front) return null;
+  const fields = Object.entries(front.data)
+    .map(([key, value]) => [key, fieldText(value)])
+    .filter(([key, value]) => !(key === "title" && value === heading));
+  if (fields.length) {
+    const rows = fields.map(([key, value]) => [h("dt", null, highlight(key, query)), h("dd", null, value ? highlight(value, query) : "—")]);
+    return h("div", { class: "peek-front" }, h("dl", null, rows));
+  }
+  return front.error && front.raw.trim() ? h("div", { class: "peek-front" }, h("pre", null, highlight(front.raw.trim(), query))) : null;
+}
+
 async function postCard(repo: RepoRecord, path: string): Promise<HTMLElement> {
   const open = store.openFile;
   const text = open?.repoId === repo.id && open.path === path ? open.text : await api.readFile(repo.id, path);
@@ -54,14 +68,18 @@ async function postCard(repo: RepoRecord, path: string): Promise<HTMLElement> {
   const body = (front ? text.slice(front.end) : text).trim();
   const start = body.length > EXCERPT ? body.slice(0, Math.max(body.lastIndexOf("\n", EXCERPT), EXCERPT / 2)) : body;
   const words = (body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
-  const facts = [entry?.date, entry?.draft ? "draft" : "", `${words.toLocaleString()} word${words === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const title = entry?.title ?? path.split("/").pop() ?? path;
+  const fields = frontCard(front, title, store.filter);
+  // A date among the fields is not said twice; one from the file's name is.
+  const date = front?.raw.includes(entry?.date ?? "") ? "" : entry?.date;
+  const facts = [date, `${words.toLocaleString()} word${words === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const content = readable(md.render(start), (src) => assetUrl(repo, path, src), store.filter);
   return h(
     "div",
     { class: "peek-post" },
     h("div", { class: "peek-name" }, highlight(title, store.filter)),
     h("div", { class: "peek-sub" }, facts),
+    fields,
     h("div", { class: "peek-body" }, content.length ? content : h("p", { class: "peek-sub" }, "Nothing written yet.")),
   );
 }
@@ -126,8 +144,7 @@ export function filePeeks(column: HTMLElement) {
     mine.replaceChildren(card);
     const place = () => {
       placeBeside(mine, anchor);
-      const text = card.querySelector(".peek-body");
-      text?.classList.toggle("cut", text.scrollHeight > text.clientHeight + 1);
+      for (const part of card.querySelectorAll(".peek-front > *, .peek-body")) part.classList.toggle("cut", part.scrollHeight > part.clientHeight + 1);
     };
     place();
     card.querySelectorAll("img").forEach((img) => {

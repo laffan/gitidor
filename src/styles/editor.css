@@ -307,6 +307,50 @@
   font-size: 13.5px;
 }
 
+/* The fields, set apart from the writing: a panel in the editor's type. */
+.peek-front {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  font-family: var(--mono-font);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.peek-front :is(dl, pre) {
+  max-height: min(220px, 26vh);
+  margin: 0;
+  overflow: hidden;
+}
+
+.peek-front dl {
+  display: grid;
+  grid-template-columns: fit-content(34%) minmax(0, 1fr);
+  gap: 2px 10px;
+}
+
+.peek-front pre {
+  font: inherit;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+
+.peek-front dt {
+  color: var(--text-2);
+}
+
+/* A long summary gives way to the fields after it. */
+.peek-front dd {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+}
+
 .peek-body {
   margin-top: 8px;
   max-height: min(340px, 50vh);
@@ -317,8 +361,8 @@
   overflow-wrap: anywhere;
 }
 
-/* There is more of the post than fits. */
-.peek-body.cut {
+/* There is more than fits. */
+:is(.peek-body, .peek-front > *).cut {
   -webkit-mask-image: linear-gradient(#000 72%, transparent);
   mask-image: linear-gradient(#000 72%, transparent);
 }

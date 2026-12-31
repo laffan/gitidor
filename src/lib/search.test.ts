@@ -6,7 +6,8 @@ import { api } from "./ipc";
 import { store } from "./store";
 import * as actions from "./actions";
 import { highlight, matches, within } from "./search";
-import { readable } from "../ui/file-peek";
+import { parseFrontmatter } from "./frontmatter";
+import { frontCard, readable } from "../ui/file-peek";
 
 const html = (nodes: (Node | string)[]) => {
   const box = document.createElement("div");
@@ -117,5 +118,37 @@ describe("readable", () => {
   it("carries over nothing that could run", () => {
     const hostile = `<p onclick="x()">a<script>x()</script><img src="x" onerror="x()"><img src="/a.jpg" onerror="x()"></p><iframe srcdoc="<script>x()</script>"></iframe><svg onload="x()"><text>s</text></svg><style>p{}</style><a href="javascript:x()">b</a>`;
     expect(html(readable(hostile, image))).toBe('<p>a<img src="ok:/a.jpg" alt=""></p>b');
+  });
+});
+
+describe("a preview's frontmatter", () => {
+  const card = (text: string, heading: string, query = "") => frontCard(parseFrontmatter(text), heading, query);
+  const rows = (text: string, heading: string) => {
+    const [keys, values] = ["dt", "dd"].map((tag) => [...(card(text, heading)?.querySelectorAll(tag) ?? [])].map((el) => el.textContent));
+    return keys.map((key, i) => `${key} = ${values[i]}`);
+  };
+
+  it("lists the fields in their order, without the title above them", () => {
+    const yaml = "---\ntitle: Lisboa\ndate: 2026-09-14\ntags:\n  - travel\n  - trams\nsummary: >\n  Two\n  lines\nessay: true\nimage:\n---\nx";
+    expect(rows(yaml, "Lisboa")).toEqual(["date = 2026-09-14", "tags = travel, trams", "summary = Two lines", "essay = true", "image = —"]);
+    expect(rows(yaml, "lisboa.md")[0]).toBe("title = Lisboa");
+    expect(rows("+++\ntitle = 'Compost'\ndate = 2026-10-01\nat = 2024-02-29T10:00:00Z\n[params]\nx = 1\ny = ['a', 'b']\n+++\n", "Compost")).toEqual([
+      "date = 2026-10-01",
+      "at = 2024-02-29T10:00:00.000Z",
+      "params = x: 1, y: a, b",
+    ]);
+    expect(rows("---\nauthors:\n  - name: A\n    url: /a\n  - name: B\n---\n", "")).toEqual(["authors = name: A, url: /a; name: B"]);
+  });
+
+  it("shows nothing when there is nothing to add, and what is written when it does not parse", () => {
+    expect(card("No fields.", "x")).toBeNull();
+    expect(card("---\n---\nx", "x")).toBeNull();
+    expect(card("---\ntitle: x\n---\n", "x")).toBeNull();
+    expect(card('---\ntitle: "open\ntags: [a\n---\n', "x")?.querySelector("pre")?.textContent).toBe('title: "open\ntags: [a');
+  });
+
+  it("marks what a search found, and takes markup in a value as text", () => {
+    expect(card("---\ntags: [Travel]\n---\n", "x", "travel")?.querySelector("dd")?.innerHTML).toBe("<mark>Travel</mark>");
+    expect(card("---\nnote: <img src=x onerror=y()>\n---\n", "x")?.querySelector("img")).toBeNull();
   });
 });

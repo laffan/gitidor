@@ -118,7 +118,8 @@ is kept.
 **⌘-hover previews** are drawn in the app's own page, not a sandboxed frame,
 so `readable` (`ui/file-peek.ts`) parses the rendered post in an inert
 document and rebuilds it from a list of allowed tags with no attributes but an
-image's address. Whether the key is down is read from every pointer event as
+image's address. The frontmatter above it is the parsed fields, as text, or
+the block as written when it does not parse. Whether the key is down is read from every pointer event as
 well as from key events, which go elsewhere when a frame has the focus.
 
 ## Git
