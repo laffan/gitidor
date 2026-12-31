@@ -56,6 +56,24 @@ pub struct FileEntry {
     pub modified: i64,
 }
 
+/// One post the search found, by what is inside it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub path: String,
+    /// The first few matching lines, cut to the words around the match.
+    pub snippets: Vec<Snippet>,
+    /// How many lines match, those in `snippets` included.
+    pub lines: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Snippet {
+    pub text: String,
+    /// The line is in the frontmatter.
+    pub front: bool,
+}
+
 const SKIP: &[&str] = &["node_modules", "_site", "dist", ".git", ".github", "vendor", "target"];
 const MAX_DIRS: usize = 3000;
 
@@ -254,6 +272,82 @@ fn read_head(path: &Path) -> String {
     String::from_utf8_lossy(&buf).to_string()
 }
 
+/// The posts in `folders` whose frontmatter or text contains `query`: the
+/// words as typed, in any capitals. File names are not looked at here; the
+/// interface has them already.
+pub fn search(root: &Path, folders: &[String], query: &str) -> Result<Vec<SearchHit>, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let find = regex::RegexBuilder::new(&regex::escape(query)).case_insensitive(true).build().map_err(|e| e.to_string())?;
+    let mut paths = Vec::new();
+    for folder in folders {
+        collect_markdown(&root.join(safe_relative(folder)?), 0, &mut paths);
+    }
+    // One chosen folder can be inside another.
+    paths.sort();
+    paths.dedup();
+    Ok(paths
+        .into_iter()
+        .filter_map(|path| {
+            let bytes = std::fs::read(&path).ok()?;
+            let (snippets, lines) = search_text(&find, &String::from_utf8_lossy(&bytes))?;
+            Some(SearchHit { path: rel_string(root, &path), snippets, lines })
+        })
+        .collect())
+}
+
+const MAX_SNIPPETS: usize = 2;
+
+/// The matching lines of one post, or `None`. The fences are not content. A
+/// match in the `title` field finds the post but is not a snippet: the Files
+/// column shows the title already.
+fn search_text(find: &regex::Regex, text: &str) -> Option<(Vec<Snippet>, usize)> {
+    let front = frontmatter::line_count(text);
+    let mut snippets = Vec::new();
+    let mut lines = 0;
+    let mut titled = false;
+    for (i, line) in text.lines().enumerate() {
+        if front > 0 && (i == 0 || i + 1 == front) {
+            continue;
+        }
+        let Some(m) = find.find(line) else { continue };
+        if i < front && line.split([':', '=']).next().is_some_and(|key| key.trim_end().eq_ignore_ascii_case("title")) {
+            titled = true;
+            continue;
+        }
+        lines += 1;
+        if snippets.len() < MAX_SNIPPETS {
+            // A frontmatter line is little without the name of its field.
+            let before = if i < front { 60 } else { 28 };
+            snippets.push(Snippet { text: around(line, m.start(), m.end(), before), front: i < front });
+        }
+    }
+    (titled || lines > 0).then_some((snippets, lines))
+}
+
+/// A line cut to about `before` characters ahead of a match and a line or two
+/// after it. Paragraphs are single lines in markdown, so a whole one can be a
+/// page.
+fn around(line: &str, start: usize, end: usize, before: usize) -> String {
+    const AFTER: usize = 110;
+    let head = &line[..start];
+    let tail = &line[end..];
+    let from = head.char_indices().rev().nth(before).map(|(i, _)| i);
+    let to = tail.char_indices().nth(AFTER).map(|(i, _)| i);
+    // Cut between words, unless there is only one.
+    let head = match from {
+        Some(i) => format!("…{}", head[i..].split_once(' ').map_or(&head[i..], |(_, rest)| rest)),
+        None => head.trim_start().to_string(),
+    };
+    let tail = match to {
+        Some(i) => format!("{}…", tail[..i].rsplit_once(' ').map_or(&tail[..i], |(rest, _)| rest)),
+        None => tail.trim_end().to_string(),
+    };
+    format!("{head}{}{tail}", &line[start..end])
+}
+
 fn first_heading(text: &str) -> Option<String> {
     text.lines().find_map(|l| l.strip_prefix("# ").map(|h| h.trim().to_string())).filter(|h| !h.is_empty())
 }
@@ -372,6 +466,45 @@ mod tests {
         assert_eq!(titles, vec!["Spring", "Crickets", "untitled note"]);
         assert_eq!(list[0].date, "2020-05-01");
         assert_eq!(list[1].change, "modified");
+    }
+
+    #[test]
+    fn a_search_reads_frontmatter_and_text_in_any_capitals() {
+        let root = repo();
+        fs::write(
+            root.join("posts/ferry.md"),
+            "---\ntitle: Ferry (slow)\nsummary: The FERRY line\n---\nNo boat today.\n\nThe ferry left. A ferry came.\n\nferry three\n\nferry four\n",
+        )
+        .unwrap();
+        let folders = vec!["posts".to_string(), "posts/2020".to_string()];
+        let hits = search(&root, &folders, " ferry ").unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].path.as_str(), hits[0].lines), ("posts/ferry.md", 4));
+        // The title is not repeated as a snippet; the summary says where it is.
+        let shown: Vec<(&str, bool)> = hits[0].snippets.iter().map(|s| (s.text.as_str(), s.front)).collect();
+        assert_eq!(shown, vec![("summary: The FERRY line", true), ("The ferry left. A ferry came.", false)]);
+
+        // Only the title matches: found, with nothing more to show. The
+        // query is the characters typed, not a pattern.
+        let slow = search(&root, &folders, "(SLOW)").unwrap();
+        assert_eq!((slow.len(), slow[0].snippets.len(), slow[0].lines), (1, 0, 0));
+        assert!(search(&root, &folders, "f.rry").unwrap().is_empty());
+
+        // A post in both chosen folders is found once; fences are not text.
+        assert_eq!(search(&root, &folders, "spring").unwrap().len(), 1);
+        assert!(search(&root, &folders, "---").unwrap().is_empty());
+        assert!(search(&root, &folders, "  ").unwrap().is_empty());
+        assert!(search(&root, &["../outside".into()], "x").is_err());
+    }
+
+    #[test]
+    fn a_snippet_is_cut_between_words_around_the_match() {
+        let long = format!("{}the harbour at dusk {}", "été ".repeat(40), "öde ".repeat(60));
+        let at = long.find("harbour").unwrap();
+        let cut = around(&long, at, at + 7, 28);
+        assert!(cut.starts_with("…été ") && cut.contains("the harbour at dusk öde") && cut.ends_with("öde…"), "{cut}");
+        assert!(cut.chars().count() < 160);
+        assert_eq!(around("  a harbour  ", 4, 11, 28), "a harbour");
     }
 
     #[test]

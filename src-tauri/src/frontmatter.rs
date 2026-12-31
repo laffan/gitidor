@@ -79,6 +79,18 @@ pub fn parse(text: &str) -> Front {
     Front { format: Some(format), fields }
 }
 
+/// How many lines the frontmatter takes, fences included; 0 without any.
+pub fn line_count(text: &str) -> usize {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut lines = text.lines();
+    let fence = match lines.next().map(str::trim_end) {
+        Some(open @ ("---" | "+++")) => open,
+        _ => return 0,
+    };
+    let closes = |line: &str| line.trim_end() == fence || (fence == "---" && line.trim_end() == "...");
+    lines.position(closes).map_or(0, |i| i + 2)
+}
+
 /// A scalar with its quotes and any trailing comment taken off. Lists, maps
 /// and block scalars come back empty: none of the fields read here are those.
 fn scalar(raw: &str) -> String {
@@ -144,5 +156,8 @@ mod tests {
         assert!(parse("# Just a heading\n").format.is_none());
         assert!(parse("---\ntitle: never closed\n").format.is_none());
         assert!(parse("").format.is_none());
+        assert_eq!(line_count("---\ntitle: never closed\n"), 0);
+        assert_eq!(line_count("---\ntitle: x\n---\nbody\n---\n"), 3);
+        assert_eq!(line_count("+++\n+++\n"), 2);
     }
 }

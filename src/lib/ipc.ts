@@ -16,6 +16,7 @@ import type {
   RepoRecord,
   RepoStatus,
   RepoSummary,
+  SearchHit,
   SecretStatus,
   Settings,
   SiteProfile,
@@ -42,7 +43,7 @@ function load() {
 }
 
 // Calls made often enough that timing each one would bury everything else.
-const QUIET = new Set(["repo_status", "secret_status", "get_settings", "platform", "site_lookup", "repo_show"]);
+const QUIET = new Set(["repo_status", "secret_status", "get_settings", "platform", "site_lookup", "repo_show", "search_posts"]);
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const b = await load();
@@ -111,6 +112,8 @@ export const api = {
   setUploadFolders: (id: string, folders: string[]) => call<RepoRecord>("set_upload_folders", { id, folders }),
   listUploads: (id: string, folder: string) => call<UploadEntry[]>("list_uploads", { id, folder }),
   listFolder: (id: string, folder: string) => call<FileEntry[]>("list_folder", { id, folder }),
+  /** Posts whose frontmatter or text contains `query`, in any capitals. */
+  searchPosts: (id: string, folders: string[], query: string) => call<SearchHit[]>("search_posts", { id, folders, query }),
   readFile: (id: string, path: string) => call<string>("read_file", { id, path }),
   writeFile: (id: string, path: string, content: string) => call<void>("write_file", { id, path, content }),
   createFile: (id: string, folder: string, name: string, content: string) =>

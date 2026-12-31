@@ -3,7 +3,7 @@
 // file's change dot in the Files column, the diff in the Commit sheet and the
 // list of losses in the Rollback sheet.
 
-import { h } from "../lib/dom";
+import { h, peekKey } from "../lib/dom";
 import { api } from "../lib/ipc";
 import { store } from "../lib/store";
 import { countWords, proseDiff, type Block, type Part } from "../lib/diff";
@@ -90,7 +90,7 @@ let tipKey = "";
 let showTimer: ReturnType<typeof setTimeout> | undefined;
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-function closeTip() {
+export function closeChangeTip() {
   clearTimeout(showTimer);
   cancelHide();
   tip?.remove();
@@ -99,11 +99,11 @@ function closeTip() {
   document.removeEventListener("pointermove", onMove, true);
   document.removeEventListener("pointerdown", onDown, true);
   document.removeEventListener("keydown", onKey, true);
-  window.removeEventListener("blur", closeTip);
+  window.removeEventListener("blur", closeChangeTip);
 }
 
 function scheduleHide() {
-  if (hideTimer === undefined) hideTimer = setTimeout(closeTip, 220);
+  if (hideTimer === undefined) hideTimer = setTimeout(closeChangeTip, 220);
 }
 
 function cancelHide() {
@@ -121,14 +121,15 @@ function onMove(e: PointerEvent) {
 }
 
 function onDown(e: Event) {
-  if (!(e.target as Element | null)?.closest?.(".diff-tip")) closeTip();
+  if (!(e.target as Element | null)?.closest?.(".diff-tip")) closeChangeTip();
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape") closeTip();
+  if (e.key === "Escape") closeChangeTip();
 }
 
-function place(box: HTMLElement, anchor: DOMRect) {
+/** Put a tooltip beside a row of the Files column, inside the window. */
+export function placeBeside(box: HTMLElement, anchor: DOMRect) {
   const w = box.offsetWidth;
   const hgt = box.offsetHeight;
   let left = anchor.right + 12;
@@ -139,7 +140,7 @@ function place(box: HTMLElement, anchor: DOMRect) {
 }
 
 async function openTip(anchor: HTMLElement, repoId: string, path: string, kind: string, key: string) {
-  closeTip();
+  closeChangeTip();
   const rect = anchor.getBoundingClientRect();
   const name = path.split("/").pop() ?? path;
   const summary = h("span", { class: "pd-summary" }, "…");
@@ -154,18 +155,18 @@ async function openTip(anchor: HTMLElement, repoId: string, path: string, kind: 
   document.body.appendChild(box);
   tip = box;
   tipKey = key;
-  place(box, rect);
+  placeBeside(box, rect);
   document.addEventListener("pointermove", onMove, true);
   document.addEventListener("pointerdown", onDown, true);
   document.addEventListener("keydown", onKey, true);
-  window.addEventListener("blur", closeTip);
+  window.addEventListener("blur", closeChangeTip);
 
   const c = await fileChanges(repoId, path, kind);
   if (tip !== box) return;
   summary.textContent = c.note;
   body.replaceChildren(...(c.blocks ? [renderBlocks(c.blocks)] : []));
   body.hidden = !c.blocks;
-  place(box, rect);
+  placeBeside(box, rect);
 }
 
 /** Show a file's changes when the pointer rests on `target` (its change dot). */
@@ -173,7 +174,8 @@ export function changeTooltip(target: HTMLElement, repoId: string, path: string,
   const key = `${repoId}:${path}`;
   target.dataset.diffKey = key;
   target.addEventListener("pointerenter", (e) => {
-    if (e.pointerType === "touch") return;
+    // With ⌘ down the whole row, dot included, shows the file (file-peek.ts).
+    if (e.pointerType === "touch" || peekKey(e)) return;
     cancelHide();
     if (tip && tipKey === key) return;
     clearTimeout(showTimer);

@@ -3,7 +3,7 @@
 // saved a moment later; secrets go straight to the Rust side and only their
 // existence comes back.
 
-import { h, icon, keyLabel } from "../lib/dom";
+import { h, icon, isMac, keyLabel } from "../lib/dom";
 import { api, openExternal } from "../lib/ipc";
 import { emit, store } from "../lib/store";
 import * as actions from "../lib/actions";
@@ -377,7 +377,7 @@ function shortcuts(): HTMLElement {
     h("p", { class: "lede" }, "The text-editing shortcuts are hush's, with hush's keys."),
     [...groups.entries()].map(([group, list]) => [
       h("div", { class: "group-title" }, group),
-      h("div", { class: "group" }, h("table", { class: "shortcut-table" }, list.map((s) => h("tr", null, h("td", null, s.label), h("td", null, h("span", { class: "kbd" }, s.key === "Alt-click" ? "⌥ click" : keyLabel(s.key))))))),
+      h("div", { class: "group" }, h("table", { class: "shortcut-table" }, list.map((s) => h("tr", null, h("td", null, s.label), h("td", null, h("span", { class: "kbd" }, s.key === "Alt-click" ? "⌥ click" : s.key === "Mod-hover" ? `${isMac ? "⌘" : "Ctrl"} hover` : keyLabel(s.key))))))),
     ]),
   );
 }

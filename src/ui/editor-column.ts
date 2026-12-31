@@ -19,6 +19,7 @@ import { siteView } from "./site-view";
 import { uploadLinkerFor } from "./upload-peek";
 import { log } from "../lib/log";
 import { locate } from "../lib/locate";
+import { matcher } from "../lib/search";
 
 let editor: EditorHandle | null = null;
 export { getEditor } from "./editor-ref";
@@ -104,7 +105,9 @@ export function editorColumn(): HTMLElement {
       if (renamed) editor!.relink(links);
       else {
         editor!.load({ text: f.text, ...links });
-        requestAnimationFrame(() => editor!.focus());
+        // Opened from a search: go to the first thing it found in the text.
+        const at = matcher(store.filter)?.exec(f.text)?.index;
+        requestAnimationFrame(() => (at === undefined ? editor!.focus() : editor!.revealAt(at, true)));
       }
     } else if (editor!.view.state.doc.toString() !== f.text) {
       editor!.replaceText(f.text);
@@ -162,6 +165,7 @@ export function editorColumn(): HTMLElement {
   on("save", drawSave);
   on("files", () => {
     drawWhere();
+    editor?.setFound(store.filter);
     // An upload added or deleted may change which frontmatter values have buttons.
     if (store.openFile) editor?.refreshUploads();
   });

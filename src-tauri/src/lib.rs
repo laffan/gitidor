@@ -477,6 +477,11 @@ async fn list_folder(id: String, folder: String) -> Res<Vec<files::FileEntry>> {
 }
 
 #[tauri::command]
+async fn search_posts(id: String, folders: Vec<String>, query: String) -> Res<Vec<files::SearchHit>> {
+    blocking(move || files::search(&store::clone_dir(&id)?, &folders, &query)).await
+}
+
+#[tauri::command]
 async fn read_file(id: String, path: String) -> Res<String> {
     blocking(move || files::read(&store::clone_dir(&id)?, &path)).await
 }
@@ -691,6 +696,7 @@ pub fn run() {
             set_upload_folders,
             list_uploads,
             list_folder,
+            search_posts,
             read_file,
             write_file,
             create_file,

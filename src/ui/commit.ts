@@ -1,9 +1,11 @@
 // The Commit sheet: every changed file, ticked; the changes in whichever one
 // is selected, word by word; a message written from the files' titles until
-// somebody types one.
+// somebody types one. While it commits and pushes it stays up, saying which
+// it is doing and how far the push has got.
 
 import { h, icon } from "../lib/dom";
-import { repoById, store } from "../lib/store";
+import { tasks } from "../lib/log";
+import { on, repoById, store } from "../lib/store";
 import * as actions from "../lib/actions";
 import { openModal, confirmModal } from "./modal";
 import { renderFileChanges } from "./diff-view";
@@ -93,15 +95,40 @@ export async function openCommit(repoId: string) {
     note.textContent = `${paths.length} of ${changes.length} file${changes.length === 1 ? "" : "s"}`;
   };
 
+  const doing = h("span", { class: "doing" });
+  const sent = h("div");
+  const bar = h("div", { class: "progress" }, sent);
+  const progress = h("div", { class: "commit-progress", role: "status", hidden: true }, h("span", { class: "spinner" }), doing, bar);
+
+  /** Which step it is on, from the repository's git step (`store.busy`) and
+   *  the backend's count of what the push has sent. */
+  const drawProgress = (count: number) => {
+    const pushing = store.busy[repoId] === "Pushing…";
+    if (store.busy[repoId]) doing.textContent = pushing ? "Committed. Pushing to GitHub…" : `Committing ${count} file${count === 1 ? "" : "s"}…`;
+    const task = pushing ? [...tasks.values()].find((t) => t.repoId === repoId && t.current < t.total) : undefined;
+    // Before the first count, and after the last while GitHub takes it in,
+    // there is no telling how long: the bar runs instead of filling.
+    bar.classList.toggle("running", !task);
+    sent.style.width = task ? `${Math.min(100, (task.current / task.total) * 100)}%` : "";
+  };
+
   const run = async (andPush: boolean) => {
     const paths = changes.filter((c) => chosen.has(c.path)).map((c) => c.path);
     if (!message.value.trim()) {
       message.focus();
       return;
     }
+    if (m.body.inert) return; // Already on its way: ⌘↩ twice.
     m.setBusy(true);
+    m.body.inert = note.hidden = true;
+    progress.hidden = false;
+    const stop = on(["status", "log"], () => drawProgress(paths.length));
+    drawProgress(paths.length);
     const ok = await actions.commit(repoId, paths, message.value.trim(), andPush);
+    stop();
     m.setBusy(false);
+    m.body.inert = note.hidden = false;
+    progress.hidden = true;
     if (ok) m.close();
     else m.body.append(h("div", { class: "notice error", style: "margin-top:10px" }, store.errors[repoId] ?? "The commit failed."));
   };
@@ -123,7 +150,7 @@ export async function openCommit(repoId: string) {
     h("div", { class: "field" }, h("label", null, "Message"), message, h("div", { class: "hint" }, `⌘↩ to ${store.settings.git.pushAfterCommit ? "commit and push" : "commit"}. Committing works offline; pushing needs the network.`)),
     h("div", { class: "field", style: "margin-bottom:0" }, h("div", { class: "label" }, "Files"), list, diff),
   );
-  m.foot.append(note, h("button", { class: "btn quiet", type: "button", onclick: () => m.close() }, "Cancel"), commitBtn, pushBtn);
+  m.foot.append(note, progress, h("button", { class: "btn quiet", type: "button", onclick: () => m.close() }, "Cancel"), commitBtn, pushBtn);
   drawList();
   sync();
   void showDiff();

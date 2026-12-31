@@ -18,6 +18,7 @@ import { wrapOnSelection } from "./hush/wrap-on-selection.js";
 import { editorKeymap } from "./keymap";
 import { FrontmatterBlock, frontmatterDecorations, frontmatterMode, type FrontmatterMode } from "./frontmatter-ext";
 import { imageResolver, inlineImages, inlineImagesOn, type ImageResolver } from "./images";
+import { foundMarks, foundText } from "./find-ext";
 import { refreshUploadRefs, uploadLinker, uploadRefs, type UploadLinker } from "./upload-refs-ext";
 
 const style = HighlightStyle.define([
@@ -86,8 +87,12 @@ export interface EditorHandle {
   replaceText(text: string): void;
   setAppearance(a: EditorAppearance): void;
   focus(): void;
-  /** Put the caret at `pos` and scroll it to the middle of the view. */
-  revealAt(pos: number): void;
+  /** Put the caret at `pos` and scroll it to the middle of the view. `settle`,
+   *  for a post just opened: keep it there while the pictures above it load
+   *  and push it down, until the person scrolls, clicks or types. */
+  revealAt(pos: number, settle?: boolean): void;
+  /** Mark every occurrence of `query` (the Files column's search); "" for none. */
+  setFound(query: string): void;
   /** The upload folders changed: look for frontmatter that names them again. */
   refreshUploads(): void;
 }
@@ -95,6 +100,11 @@ export interface EditorHandle {
 export function createEditor(host: HTMLElement, onChange: (text: string) => void, appearance: EditorAppearance): EditorHandle {
   const look = new Compartment();
   const fileConf = new Compartment();
+  const foundConf = new Compartment();
+  let found = "";
+  /** Where the view is being kept while a post's pictures load, if it is. */
+  let keepAt: number | null = null;
+  const letGo = () => (keepAt = null);
   let current: EditorFile | null = null;
   let quiet = false;
 
@@ -140,6 +150,8 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
     frontmatterDecorations(),
     inlineImages(),
     uploadRefs(),
+    foundMarks(),
+    foundConf.of(foundText.of(found)),
     Prec.highest(keymap.of(editorKeymap())),
     keymap.of([...baseKeymap, ...historyKeymap, ...searchKeymap]),
     placeholder("Start writing…"),
@@ -147,6 +159,12 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
     fileConf.of(fileExt()),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !quiet) onChange(u.state.doc.toString());
+      if (u.docChanged) letGo();
+      if (u.heightChanged && keepAt !== null) {
+        const at = keepAt;
+        // Not from inside an update.
+        requestAnimationFrame(() => keepAt === at && u.view.dispatch({ effects: EditorView.scrollIntoView(at, { y: "center" }) }));
+      }
     }),
     EditorView.domEventHandlers({
       paste: (e, view) => {
@@ -169,9 +187,12 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
 
   const view = new EditorView({ parent: host, state: EditorState.create({ doc: "", extensions: extensions() }) });
 
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) view.dom.addEventListener(type, letGo, { capture: true, passive: true });
+
   return {
     view,
     load(file) {
+      letGo();
       current = file;
       view.setState(EditorState.create({ doc: file.text, extensions: extensions() }));
       view.scrollDOM.scrollTop = 0;
@@ -192,10 +213,16 @@ export function createEditor(host: HTMLElement, onChange: (text: string) => void
     focus() {
       view.focus();
     },
-    revealAt(pos) {
+    revealAt(pos, settle = false) {
       const at = Math.max(0, Math.min(pos, view.state.doc.length));
+      keepAt = settle ? at : null;
       view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }), userEvent: "select" });
       view.focus();
+    },
+    setFound(query) {
+      if (query === found) return;
+      found = query;
+      view.dispatch({ effects: foundConf.reconfigure(foundText.of(query)) });
     },
     refreshUploads() {
       view.dispatch({ effects: refreshUploadRefs.of(null) });

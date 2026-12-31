@@ -2,7 +2,7 @@
 // of it changes. Columns subscribe to the topics they draw; actions change
 // the store and announce which topics moved.
 
-import type { FileEntry, RepoRecord, RepoStatus, SecretStatus, Settings, UploadEntry } from "./types";
+import type { FileEntry, RepoRecord, RepoStatus, SearchHit, SecretStatus, Settings, UploadEntry } from "./types";
 
 export type Topic = "repos" | "status" | "files" | "file" | "settings" | "secrets" | "layout" | "preview" | "save" | "log" | "console" | "viewer" | "browser";
 
@@ -55,7 +55,11 @@ export const store = {
   /** Uploads in progress, by folder key: "2 of 5". */
   uploading: {} as Record<string, string | undefined>,
   collapsed: new Set<string>(),
+  /** The search the Files column is showing (not what is being typed: the
+   *  list changes when the results are in), and the posts it found by what is
+   *  in them, by path. */
   filter: "",
+  hits: new Map<string, SearchHit>(),
   openFile: null as OpenFile | null,
   /** An upload shown in the editor column in place of the post, if any. The
    *  open post stays open underneath. */

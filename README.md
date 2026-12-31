@@ -40,7 +40,16 @@ Files columns share, so they stay in reach when the repositories are hidden.
 
 **Files.** The folders you chose, each listing its markdown files newest
 first, with titles from frontmatter, each file's path in the repository under
-its title, and a dot for anything changed. The
+its title, and a dot for anything changed. Only the files scroll: every
+folder's name stays in view, stacked at the top of the column or the bottom
+once its files have gone past, and clicking one whose files are out of view
+goes to them (clicking it again closes the folder). Hold **⌘** and rest the
+pointer on a file to see the start of it beside the column, or an upload's
+picture; move down the list with ⌘ held to skim a folder. **Search posts**
+looks in file names, frontmatter and text for what is typed, in any capitals,
+and shows the lines it found with the matches highlighted; a post opened from
+a search has them highlighted too, and opens at the first. Uploads are found
+by name. The
 **globe** beside the repository's name shows the published site, from its
 home page, in the editor column in place of the post, in the live preview's
 small browser (back, forward, reload, the address). When a page is one a file
@@ -51,7 +60,7 @@ goes; × or Esc goes back to the post that was open. Rest the
 pointer on a dot to see what changed in that file since the last commit, word
 by word: deletions struck through in red, insertions highlighted in green.
 When the repository has changes, a **Commit** button with their count sits
-across from its name. The ☰ across from a folder's name has New post, Refresh
+across from its name, and a spinner beside it whenever git is busy. The ☰ across from a folder's name has New post, Refresh
 and Remove. **New post** asks for a title and starts the file the way the
 folder's recent posts are written: named as they are, with the frontmatter
 fields they commonly have, in their order and format. The title and date are
@@ -121,7 +130,9 @@ words around it.
 The **Commit** sheet lists every changed file, ticked, and shows the selected
 one's changes word by word, the same way as the dots' tooltips: paragraphs
 are single lines in markdown, so a line diff could only say that a paragraph
-changed.
+changed. While it commits and pushes, the sheet stays up and says which it is
+doing, with a bar for how much of the push GitHub has. If the commit works and
+the push does not, a message says why; the commit is kept, to push later.
 
 **Roll back** in a repository's menu has two choices:
 
@@ -233,7 +244,7 @@ posts.
 
 All of hush's text-editing shortcuts, plus: ⌘S save now, ⇧⌘P preview,
 ⌘\ hide the side columns (and bring back the ones that were showing),
-⇧⌘K commit, ⌘N new post, ⇧⌘Y console,
+⇧⌘K commit, ⌘N new post, ⇧⌘Y console, ⌘ held over a file to preview it,
 ⌘, settings. The full
 list is in Settings → Shortcuts.
 
@@ -245,15 +256,17 @@ Developed on Linux. Verified there:
   files, push, fast-forward and merging pulls, refusing a conflicting merge
   without touching anything, never overwriting an uncommitted edit, branches,
   discard, diff, a file as a commit has it, the files unpushed commits change,
-  rolling back to the last local or remote commit and refusing a stale plan), site detection, URL patterns, path guards, the preview
-  scheme. Network tests (`--ignored`): a real HTTPS clone and fetch through
+  rolling back to the last local or remote commit and refusing a stale plan), site detection, URL patterns, path guards, searching
+  posts, the preview scheme. Network tests (`--ignored`): a real HTTPS clone and fetch through
   libgit2, GitHub's API for a real repository (including finding a custom
   domain from `CNAME`), and the live-preview proxy against the real blog.
 - **Frontend tests** — asset resolution, frontmatter in both formats and its
   line-by-line validation, new-post naming and templates; the word-level diff,
   finding clicked preview text in the markdown, telling whether a live page
   shows a post's new version, renaming and moving posts (what is typed
-  meanwhile is saved at the new path), and that the click script is the same
+  meanwhile is saved at the new path), searching and marking what is found, a
+  commit whose push fails, that a ⌘-hover preview runs nothing a post
+  contains, and that the click script is the same
   in the draft preview and in live pages.
 - **In Chromium against the mock** — every column and sheet at desktop, iPad
   and iPhone widths, light and dark; hush's shortcuts acting on text; autosave,
@@ -265,7 +278,11 @@ Developed on Linux. Verified there:
   stand-in pages the same way: Edit Post on a post's page and not on others,
   the Files column scrolling the post under its folder's name (a closed
   folder opening, room added under the last posts), and opening the post
-  from either place.
+  from either place. The folders' names staying in view at every scroll
+  position, search, ⌘-hover previews, and the Commit sheet through a push,
+  a failed push and a failed commit.
+- **In WebKitGTK against the mock** — the folders' names, search and a
+  ⌘-hover preview, for WebKit's own sticky positioning.
 - **The Tauri app itself, built and run on Linux (WebKitGTK)** with a copy of
   the blog: the folder listing, opening posts, inline images through
   `gitidor://local`, the draft preview, the live preview through the proxy,

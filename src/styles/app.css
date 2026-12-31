@@ -173,9 +173,13 @@ textarea {
   align-self: stretch;
 }
 
-/* Room under the list for the site page's file to reach the top (files-column.ts). */
-.col-files .column-body {
-  padding-bottom: calc(12px + var(--hit-room, 0px));
+/* Git is working: what on is in its tooltip, beside the Commit button. */
+.head-busy {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 28px;
+  flex: none;
 }
 
 .column-body {
@@ -425,23 +429,62 @@ html.platform-macos #app.hide-repos.hide-files .editor-bar {
   flex: none;
 }
 
+/* The folders' names never scroll out of view: each sticks below the names
+   before it (--i of them) at the top of the column, and above the names after
+   it (of --n in all) at the bottom. For that they share one containing block,
+   so a folder makes no box of its own. The scroll margins are the space the
+   names take, for whatever scrolls a file into view (folder-head.ts). */
+.folders {
+  --head: 32px;
+  /* And room for the site page's file to reach the top (files-column.ts). */
+  padding-bottom: calc(12px + var(--hit-room, 0px));
+}
+
+.col-files .column-body {
+  /* Room above or below would show files past the stacks. */
+  padding: 0 8px;
+}
+
 .folder {
-  margin-bottom: 10px;
+  display: contents;
+  --above: calc((var(--i) + 1) * var(--head));
+  --below: calc((var(--n) - 1 - var(--i)) * var(--head));
 }
 
 .folder-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 4px 4px 6px;
+  height: var(--head);
+  padding: 0 4px 0 6px;
   color: var(--text-2);
   font-weight: 600;
   font-size: 12px;
   position: sticky;
-  /* Over the list's top padding too, so no row shows above it. */
-  top: -2px;
+  top: calc(var(--above) - var(--head));
+  bottom: var(--below);
   background: var(--bg-files);
+  box-shadow: 0 -1px 0 var(--line), 0 1px 0 var(--line);
   z-index: 1;
+}
+
+.file-list {
+  padding-bottom: 10px;
+}
+
+.file-list,
+.file-list [data-path] {
+  scroll-margin: var(--above) 0 var(--below);
+}
+
+/* Too many names for the height: only the current folder's sticks. */
+.crowded .folder {
+  --above: var(--head);
+  --below: 0px;
+}
+
+.crowded .folder-head {
+  bottom: auto;
 }
 
 .folder-head .label {
@@ -521,6 +564,36 @@ html.platform-macos #app.hide-repos.hide-files .editor-bar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What the search found (search.ts): in a name, or in the post itself. */
+mark {
+  background: var(--found);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.file-row .snippet {
+  margin-top: 4px;
+  padding-left: 7px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.file-row .snippet.front {
+  font-family: var(--mono-font);
+  font-size: 10.5px;
+}
+
+.file-row .snippet.more {
+  color: var(--text-3);
 }
 
 .file-row.draft .title span {
@@ -716,15 +789,16 @@ html.platform-macos #app.hide-repos.hide-files .editor-bar {
   font-size: 12px;
 }
 
-.folder.drop-target {
+.folder.drop-target > .file-list {
   border-radius: var(--radius);
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
   background: var(--accent-soft);
 }
 
-.folder.drop-target .folder-head {
-  background: transparent;
+/* Still opaque: files scroll under it. */
+.folder.drop-target > .folder-head {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg-files);
 }
 
 .empty {

@@ -21,8 +21,11 @@ src/                         the interface (TypeScript, no framework)
   lib/locate.ts              clicked preview text → offset in the markdown
   lib/published.ts           does a live page show a post's new version yet?
   lib/rename.ts              the path a typed name or a chosen folder gives a post
+  lib/search.ts              marks what a search found, by the rule the backend searched with
   ui/                        the three columns, every sheet, the console
   ui/diff-view.ts            the word-level change view: dot tooltip, Commit and Rollback sheets
+  ui/folder-head.ts          a folder's name in the Files column: where it sticks, what pressing it does
+  ui/file-peek.ts            the preview of a file while ⌘ is held over it in the Files column
   ui/resize.ts               draggable column edges, remembered per device
   ui/side-foot.ts            the footer under both side columns: Settings, night vision, console
   ui/rollback.ts             the Rollback sheet
@@ -43,6 +46,7 @@ src/                         the interface (TypeScript, no framework)
                              marks lines the YAML/TOML parser rejects
   editor/images.ts           inline image widgets
   editor/upload-refs-ext.ts  buttons after frontmatter values that name uploads
+  editor/find-ext.ts         marks the Files column's search in the open post
   editor/hush/               ported from hush, kept close to the original
   mock/mock-backend.ts       in-memory backend for browser development
 
@@ -55,7 +59,7 @@ src-tauri/src/
   github_api.rs   repository check, branches, Pages/CNAME, repository list
   gitops.rs       libgit2: clone, status, fetch, pull, commit, push, branches
   repos.rs        repository records, git locks, commit signature
-  files.rs        folder listing, read/write, new files, image import
+  files.rs        folder listing, search, read/write, new files, image import
   frontmatter.rs  the handful of frontmatter fields listing and URLs need
   site.rs         site profiles: detection, URL patterns, sanitising
   ai.rs           Anthropic and OpenAI: key test, structured site detection
@@ -85,6 +89,37 @@ then changes the open file's path in place, so the editor keeps its caret and
 undo history and only looks its images and uploads up again (`relink`). A save
 that comes due during the rename waits for it; otherwise it would write the
 old path and bring the old file back.
+
+## The Files column
+
+**Folder names** stick at both ends. Each `.folder` gets its place (`--i`) and
+the column the count (`--n`); a name's `top` is the height of the names before
+it and its `bottom` the height of those after. A sticky box cannot leave its
+containing block, so `.folder` is `display: contents`: all the names share the
+one block, `.folders`, instead of each being carried off with its own files.
+The scroller has no padding above or below, since engines differ on whether
+sticky offsets count it. The same heights are the files' `scroll-margin`, and
+anything that scrolls to a file reads them from there. Where the names would
+take over 60% of the column's height (a phone on its side) it gets `.crowded`,
+and only the current folder's name sticks.
+
+**Search** has two halves. `search_posts` reads every post in the chosen
+folders and answers the ones whose frontmatter or text has the characters
+typed, with up to two matching lines cut to the words around the match and a
+count of the rest; a match in `title` counts but is not a line, as the row
+shows the title. File names, titles and uploads are matched in the webview,
+which has them already; a path is matched from inside the chosen folder, or
+that folder's name would match all of it. `store.filter` is the search whose
+results are showing, not the one being typed, so the list changes once, when
+the results are in; a result that comes back after a later search began is
+dropped. Listing a folder again or saving a post repeats the search. No index
+is kept.
+
+**⌘-hover previews** are drawn in the app's own page, not a sandboxed frame,
+so `readable` (`ui/file-peek.ts`) parses the rendered post in an inert
+document and rebuilds it from a list of allowed tags with no attributes but an
+image's address. Whether the key is down is read from every pointer event as
+well as from key events, which go elsewhere when a frame has the focus.
 
 ## Git
 

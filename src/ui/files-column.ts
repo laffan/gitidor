@@ -1,15 +1,19 @@
 // Column 2: the folders chosen for the active repository, each with its
 // markdown files under it and a menu (new post, refresh, remove) across from
 // its name; then the upload folders, as thumbnails (upload-folder.ts).
-// "Add Folder" is always last. The head has the button that shows
+// "Add Folder" is always last. The folders' names stay in view as the files
+// scroll (folder-head.ts). The head has the button that shows
 // and hides the repositories column, the repository's name, a globe that
-// shows the published site in the editor column (site-view.ts), and — when
-// it has changes — the same Commit button as its card. Resting the pointer
-// on a file's change dot shows what changed in it. The file the site's page
+// shows the published site in the editor column (site-view.ts), what git is
+// doing while it is doing it, and — when the repository has changes — the
+// same Commit button as its card. Under it, a search of file names,
+// frontmatter and text, which marks what it finds. Resting the pointer
+// on a file's change dot shows what changed in it; holding ⌘ over a file
+// shows the file (file-peek.ts). The file the site's page
 // was built from is scrolled to the top and marked.
 
 import { h, icon, iconButton, replace } from "../lib/dom";
-import { activeRepo, emit, folderKey, on, store } from "../lib/store";
+import { activeRepo, folderKey, on, store } from "../lib/store";
 import * as actions from "../lib/actions";
 import type { FileEntry, RepoRecord } from "../lib/types";
 import { openMenu } from "./menu";
@@ -17,8 +21,11 @@ import { openAddFolder } from "./add-folder";
 import { confirmModal, promptModal } from "./modal";
 import { openExternal } from "../lib/ipc";
 import { publicAddress, splitPublicUrl } from "../lib/site";
+import { highlight, matches, within } from "../lib/search";
 import { openCommit } from "./commit";
 import { changeTooltip } from "./diff-view";
+import { filePeeks } from "./file-peek";
+import { folderLabel, stackFolders, stackedHeight } from "./folder-head";
 import { resizeHandle } from "./resize";
 import { openMove, openRename } from "./rename-move";
 import { uploadSection } from "./upload-folder";
@@ -34,11 +41,8 @@ export function toggleRepos() {
 export function filesColumn(): HTMLElement {
   const title = h("h2", { "data-tauri-drag-region": "" }, "Files");
   const body = h("div", { class: "column-body" });
-  const search = h("input", { class: "input search", type: "search", placeholder: "Filter posts", "aria-label": "Filter posts" });
-  search.addEventListener("input", () => {
-    store.filter = search.value;
-    render();
-  });
+  const search = h("input", { class: "input search", type: "search", placeholder: "Search posts", "aria-label": "Search file names, frontmatter and text" });
+  search.addEventListener("input", () => actions.search(search.value));
 
   const badge = h("span", { class: "badge" });
   const commitBtn = iconButton(
@@ -51,6 +55,7 @@ export function filesColumn(): HTMLElement {
     { hidden: true },
   );
   commitBtn.append(badge);
+  const working = h("span", { class: "head-busy", role: "status", hidden: true }, h("span", { class: "spinner" }));
 
   const globeBtn = iconButton(
     "globe",
@@ -75,6 +80,7 @@ export function filesColumn(): HTMLElement {
       title,
       globeBtn,
       h("span", { class: "grow", "data-tauri-drag-region": "" }),
+      working,
       commitBtn,
     ),
     h("div", { class: "files-filter" }, search),
@@ -96,23 +102,39 @@ export function filesColumn(): HTMLElement {
     commitBtn.hidden = !changes;
     badge.textContent = String(changes);
     commitBtn.title = `Commit ${changes} change${changes === 1 ? "" : "s"}… (⇧⌘K)`;
+    const busy = repo ? store.busy[repo.id] : undefined;
+    working.hidden = !busy;
+    working.title = working.ariaLabel = busy ?? "";
+    commitBtn.disabled = !!busy;
     if (!repo) {
       replace(body, h("div", { class: "empty" }, h("strong", null, "No repository selected"), "Choose one on the left, or add one."));
       return;
     }
-    const uploads = repo.uploadFolders ?? [];
+    const sections = stackFolders([...repo.folders.map((f) => folderSection(repo, f)), ...(repo.uploadFolders ?? []).map((f) => uploadSection(repo, f))]);
     replace(
       body,
-      repo.folders.map((f) => folderSection(repo, f)),
-      uploads.map((f) => uploadSection(repo, f)),
-      repo.folders.length + uploads.length === 0 ? h("div", { class: "empty" }, h("strong", null, "No folders yet"), "Add the folder your posts live in.") : null,
-      h("button", { class: "add-row", type: "button", onclick: () => void openAddFolder(repo.id) }, icon("plus"), "Add Folder"),
+      h(
+        "div",
+        { class: "folders", style: `--n:${sections.length}` },
+        sections,
+        sections.length === 0 ? h("div", { class: "empty" }, h("strong", null, "No folders yet"), "Add the folder your posts live in.") : null,
+        h("button", { class: "add-row", type: "button", onclick: () => void openAddFolder(repo.id) }, icon("plus"), "Add Folder"),
+      ),
     );
+    fitStack();
     findSiteHit();
   }
 
-  /** Bring the site page's file to the top of the column, under its
-   *  folder's name, the first time it is drawn. A file near the end of the
+  /** Where the names of all the folders would leave little room for files (a
+   *  phone on its side), only the current folder's stays in view. */
+  function fitStack() {
+    const heads = body.querySelectorAll<HTMLElement>(".folder-head");
+    const height = [...heads].reduce((sum, el) => sum + el.offsetHeight, 0);
+    body.classList.toggle("crowded", height > body.clientHeight * 0.6);
+  }
+
+  /** Bring the site page's file to the top of the column, under the
+   *  folders' names, the first time it is drawn. A file near the end of the
    *  list gets room under the list to get there, while the site is showing. */
   function findSiteHit() {
     if (!store.browsing) body.style.removeProperty("--hit-room");
@@ -124,8 +146,7 @@ export function filesColumn(): HTMLElement {
     scrolledTo = key;
     if (!row) return;
     row.classList.add("found");
-    const head = row.closest(".folder")?.querySelector<HTMLElement>(".folder-head");
-    const top = Math.max(0, body.scrollTop + row.getBoundingClientRect().top - body.getBoundingClientRect().top - (head?.offsetHeight ?? 0));
+    const top = Math.max(0, body.scrollTop + row.getBoundingClientRect().top - body.getBoundingClientRect().top - stackedHeight(row));
     body.style.removeProperty("--hit-room");
     const room = body.scrollHeight - body.clientHeight;
     if (top > room) body.style.setProperty("--hit-room", `${Math.ceil(top - room)}px`);
@@ -133,14 +154,16 @@ export function filesColumn(): HTMLElement {
   }
   on(["repos", "files", "file", "status", "browser"], render);
   render();
+  new ResizeObserver(fitStack).observe(body);
+  filePeeks(col);
   return col;
 }
 
 function folderSection(repo: RepoRecord, folder: string): HTMLElement {
   const key = folderKey(repo.id, folder);
   const files = store.files[key];
-  const q = store.filter.trim().toLowerCase();
-  const shown = (files ?? []).filter((f) => !q || f.title.toLowerCase().includes(q) || f.path.toLowerCase().includes(q));
+  const q = store.filter;
+  const shown = (files ?? []).filter((f) => !q || store.hits.has(f.path) || matches(f.title, q) || matches(within(folder, f.path), q));
   const collapsed = store.collapsed.has(key) && !q;
 
   const menuBtn = iconButton("menu", `${folder} options`, (e) => {
@@ -178,22 +201,7 @@ function folderSection(repo: RepoRecord, folder: string): HTMLElement {
     h(
       "div",
       { class: "folder-head" },
-      h(
-        "button",
-        {
-          class: "label",
-          type: "button",
-          title: folder,
-          onclick: () => {
-            if (store.collapsed.has(key)) store.collapsed.delete(key);
-            else store.collapsed.add(key);
-            emit("files");
-          },
-        },
-        h("span", { class: "chev" }, icon("chevron", 13)),
-        h("span", { style: "overflow:hidden;text-overflow:ellipsis" }, folder),
-        h("span", { class: "count" }, files ? String(files.length) : ""),
-      ),
+      folderLabel(key, folder, folder, !files ? "" : q ? `${shown.length} of ${files.length}` : String(files.length)),
       menuBtn,
     ),
     h(
@@ -207,6 +215,9 @@ function folderSection(repo: RepoRecord, folder: string): HTMLElement {
 }
 
 function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
+  const q = store.filter;
+  const found = q ? store.hits.get(f.path) : undefined;
+  const name = within(folder, f.path);
   const open = store.openFile?.repoId === repo.id && store.openFile.path === f.path;
   const hit = store.siteHit?.repoId === repo.id && store.siteHit.path === f.path;
   return h(
@@ -215,6 +226,7 @@ function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
       class: `file-row ${open ? "active" : ""} ${f.draft ? "draft" : ""} ${hit ? "site-hit" : ""}`,
       type: "button",
       title: f.path,
+      dataset: { path: f.path },
       onclick: () => void actions.openFile(repo.id, f.path),
       oncontextmenu: (e: MouseEvent) => {
         e.preventDefault();
@@ -241,10 +253,12 @@ function fileRow(repo: RepoRecord, folder: string, f: FileEntry): HTMLElement {
     h(
       "div",
       { class: "title" },
-      h("span", null, f.title || f.name),
+      h("span", null, highlight(f.title || f.name, q)),
       f.change ? changeDot(repo, f) : null,
     ),
-    h("div", { class: "sub" }, f.path, f.draft ? " · draft" : ""),
+    h("div", { class: "sub" }, f.path.slice(0, -name.length), highlight(name, q), f.draft ? " · draft" : ""),
+    found?.snippets.map((s) => h("div", { class: `snippet ${s.front ? "front" : ""}` }, highlight(s.text, q))),
+    found && found.lines > found.snippets.length ? h("div", { class: "snippet more" }, `${found.lines - found.snippets.length} more`) : null,
   );
 }
 

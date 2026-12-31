@@ -2,8 +2,8 @@
 // call the backend, update the store, and announce what changed.
 
 import { api } from "./ipc";
-import { emit, folderKey, knownFile, repoById, store } from "./store";
-import type { RepoStatus, RollbackPlan, SiteProfile } from "./types";
+import { activeRepo, emit, folderKey, knownFile, repoById, store } from "./store";
+import type { RepoStatus, RollbackPlan, SearchHit, SiteProfile } from "./types";
 import { toast } from "../ui/toast";
 import { newPostName, newPostText, templatePosts, todayIso } from "./frontmatter";
 import { log } from "./log";
@@ -94,6 +94,7 @@ function applyStatus(id: string, status: RepoStatus) {
 export async function selectRepo(id: string, opts: { showFiles?: boolean } = {}) {
   const changed = store.activeRepoId !== id;
   store.activeRepoId = id;
+  if (changed) store.hits = new Map(); // The last repository's; loading this one's folders searches it.
   if (changed && store.viewing && store.viewing.repoId !== id) {
     store.viewing = null;
     emit("viewer");
@@ -138,6 +139,46 @@ export async function loadFolder(repoId: string, folder: string) {
     store.files[folderKey(repoId, folder)] = [];
     toast((e as Error).message, "error");
   }
+  emit("files");
+  searchAgain();
+}
+
+// ── search ──────────────────────────────────────────────────────────────────
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let searching = 0;
+/** What was typed last; `store.filter` follows once its results are in. */
+let wanted = "";
+
+/** Search the active repository, once the typing pauses. */
+export function search(typed: string) {
+  wanted = typed.trim();
+  clearTimeout(searchTimer);
+  if (wanted) searchTimer = setTimeout(() => void runSearch(), 140);
+  else void runSearch();
+}
+
+/** The files changed: look again, if a search is on. */
+function searchAgain() {
+  if (wanted) search(wanted);
+}
+
+/** File names are matched as the column is drawn; this finds what is inside. */
+async function runSearch() {
+  const run = ++searching;
+  const query = wanted;
+  const repo = activeRepo();
+  let hits: SearchHit[] = [];
+  if (query && repo) {
+    try {
+      hits = await api.searchPosts(repo.id, repo.folders, query);
+    } catch (e) {
+      toast(`Only file names were searched: ${(e as Error).message}`, "error");
+    }
+  }
+  if (run !== searching) return; // A later search is on its way.
+  store.filter = query;
+  store.hits = new Map(hits.map((h) => [h.path, h]));
   emit("files");
 }
 
@@ -417,7 +458,10 @@ export async function flushSave() {
     // Status after a pause too: typing should not run `git status` per save.
     clearTimeout(statusTimer);
     const id = f.repoId;
-    statusTimer = setTimeout(() => void refreshStatus(id), 600);
+    statusTimer = setTimeout(() => {
+      void refreshStatus(id);
+      searchAgain();
+    }, 600);
   } catch (e) {
     f.state = "error";
     f.error = (e as Error).message;
@@ -475,8 +519,8 @@ export async function pull(id: string) {
   }
 }
 
-export async function push(id: string) {
-  await gitStep(id, "Pushing…", async () => {
+export async function push(id: string): Promise<boolean> {
+  return gitStep(id, "Pushing…", async () => {
     const previous = await pushedFrom(id);
     applyStatus(id, await api.push(id));
     store.pushed[id] = { at: Date.now(), previous };
@@ -519,8 +563,11 @@ export async function commit(id: string, paths: string[], message: string, andPu
   const ok = await gitStep(id, "Committing…", async () => {
     applyStatus(id, await api.commit(id, paths, message));
   });
-  if (ok && andPush) await push(id);
-  else if (ok) toast("Committed. Push when you are ready.");
+  if (ok && andPush) {
+    // The error is also on the repository's card, but that column is usually
+    // hidden, and the sheet closes: the commit itself is done.
+    if (!(await push(id))) toast(`Committed here, but not pushed. ${store.errors[id] ?? ""}`, "error", 10000);
+  } else if (ok) toast("Committed. Push when you are ready.");
   return ok;
 }
 

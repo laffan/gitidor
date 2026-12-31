@@ -129,6 +129,9 @@ export function ago(ms: number, now = Date.now()): string {
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
+/** Whether the key that shows a file's preview is down: ⌘, or Ctrl elsewhere. */
+export const peekKey = (e: MouseEvent) => (isMac ? e.metaKey : e.ctrlKey);
+
 /** A CodeMirror key name as the Mac menus write it: Mod-Shift-l → ⇧⌘L. */
 export function keyLabel(key: string): string {
   const parts = key.split("-");

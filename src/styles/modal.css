@@ -167,6 +167,57 @@
   transition: width 0.2s;
 }
 
+/* How long is not known: a short bar runs along instead of filling. */
+.progress.running > div {
+  width: 35%;
+  border-radius: 2px;
+  transition: none;
+  animation: progress-run 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes progress-run {
+  from {
+    transform: translateX(-20%);
+  }
+  to {
+    transform: translateX(206%);
+  }
+}
+
+/* The Commit sheet while it works, in place of its count of files and its
+   buttons, none of which can be pressed until it is done. */
+.commit-progress {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.commit-progress .doing {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-progress .progress {
+  flex: 1;
+  min-width: 40px;
+  margin: 0 4px;
+}
+
+.commit-progress:not([hidden]) ~ .btn {
+  display: none;
+}
+
+.modal-body[inert] {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
 /* folder picker */
 
 .dir-tree {

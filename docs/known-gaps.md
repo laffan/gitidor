@@ -38,6 +38,10 @@ Most important first.
 - **Change tooltips on touch.** The word-level changes appear when a pointer
   rests on a file's dot; a finger cannot hover, so on an iPad without a
   trackpad they are only in the Commit sheet.
+- **⌘-hover previews need a keyboard and a pointer.** On an iPad that is a
+  keyboard with a trackpad or mouse; on an iPhone there is no preview.
+- **Search is for the characters typed**, together and in order. There is no
+  way to ask for two words apart, and accents have to match.
 - **Rolled-back commits** stay in the repository's reflog, but nothing in the
   app reads it; a rollback cannot be undone from here.
 - **Upload thumbnails are the files themselves**, loaded lazily through

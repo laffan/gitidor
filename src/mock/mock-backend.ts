@@ -9,7 +9,8 @@
 import { parseFrontmatter } from "../lib/frontmatter";
 import { splitPublicUrl } from "../lib/site";
 import { setMockAssetUrl } from "../ui/asset-url";
-import type { Change, RepoRecord, SecretStatus, Settings, SiteProfile } from "../lib/types";
+import { matcher } from "../lib/search";
+import type { Change, RepoRecord, SearchHit, SecretStatus, Settings, SiteProfile } from "../lib/types";
 import { defaultSettings } from "../lib/store";
 
 type Handler = (args: Record<string, unknown>) => unknown;
@@ -532,6 +533,32 @@ const handlers: Record<string, Handler> = {
         };
       })
       .sort((x, y) => y.date.localeCompare(x.date) || y.name.localeCompare(x.name));
+  },
+  // As `files::search` does it, less the cutting of long lines at words.
+  search_posts: (a) => {
+    const find = matcher(String(a.query));
+    if (!find) return [];
+    const folders = a.folders as string[];
+    const out: SearchHit[] = [];
+    for (const [path, text] of Object.entries(files[String(a.id)] ?? {})) {
+      if (!isMarkdown(path) || !folders.some((f) => path.startsWith(`${f}/`))) continue;
+      const front = text.slice(0, parseFrontmatter(text)?.end ?? 0).split("\n").length - 1;
+      const hit: SearchHit = { path, snippets: [], lines: 0 };
+      let titled = false;
+      text.split("\n").forEach((line, i) => {
+        const at = line.search(find);
+        if (at < 0 || (front && (i === 0 || i === front - 1))) return;
+        if (i < front && /^title\s*[:=]/i.test(line)) {
+          titled = true;
+          return;
+        }
+        hit.lines++;
+        const before = i < front ? 60 : 28;
+        if (hit.snippets.length < 2) hit.snippets.push({ text: `${at > before ? "…" : ""}${line.slice(Math.max(0, at - before), at + 120)}${line.length > at + 120 ? "…" : ""}`, front: i < front });
+      });
+      if (titled || hit.lines) out.push(hit);
+    }
+    return out;
   },
   read_file: (a) => {
     const t = files[String(a.id)]?.[String(a.path)];

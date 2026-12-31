@@ -8,8 +8,10 @@
 import { h, icon, iconButton } from "../lib/dom";
 import { emit, folderKey, store } from "../lib/store";
 import * as actions from "../lib/actions";
+import { highlight, matches, within } from "../lib/search";
 import type { RepoRecord, UploadEntry } from "../lib/types";
 import { assetUrl } from "./asset-url";
+import { folderLabel } from "./folder-head";
 import { openMenu } from "./menu";
 import { confirmModal } from "./modal";
 import { markdownFor, mediaKind, uploadMenu } from "./upload-menu";
@@ -64,19 +66,19 @@ function item(repo: RepoRecord, folder: string, f: UploadEntry, view: View): HTM
   const cached = tiles.get(key);
   if (cached) {
     cached.classList.toggle("active", viewing);
+    cached.querySelector(".name")?.replaceChildren(...highlight(f.name, store.filter));
     return cached;
   }
-  const within = f.path.slice(folder.length + 1);
-  const where = within !== f.name ? within.slice(0, -f.name.length - 1) : "";
+  const where = within(folder, f.path).slice(0, -f.name.length - 1);
   const dot = f.change ? h("span", { class: `dot ${f.change}`, title: f.change }) : null;
   const el =
     view === "icons"
-      ? h("button", { class: "upload-tile", type: "button" }, thumb(repo, f, 26), h("span", { class: "name" }, f.name), dot)
+      ? h("button", { class: "upload-tile", type: "button" }, thumb(repo, f, 26), h("span", { class: "name" }, highlight(f.name, store.filter)), dot)
       : h(
           "button",
           { class: "upload-row", type: "button" },
           thumb(repo, f, 16),
-          h("span", { class: "text" }, h("span", { class: "name" }, f.name), h("span", { class: "sub" }, [actions.size(f.size), where].filter(Boolean).join(" · "))),
+          h("span", { class: "text" }, h("span", { class: "name" }, highlight(f.name, store.filter)), h("span", { class: "sub" }, [actions.size(f.size), where].filter(Boolean).join(" · "))),
           dot,
         );
   el.title = `${f.path}\n${actions.size(f.size)}`;
@@ -126,8 +128,8 @@ export function revealUpload(repoId: string, folder: string, path: string, showC
 export function uploadSection(repo: RepoRecord, folder: string): HTMLElement {
   const key = folderKey(repo.id, folder);
   const files = store.uploads[key];
-  const q = store.filter.trim().toLowerCase();
-  const shown = (files ?? []).filter((f) => !q || f.path.toLowerCase().includes(q));
+  const q = store.filter;
+  const shown = (files ?? []).filter((f) => !q || matches(within(folder, f.path), q));
   const collapsed = store.collapsed.has(key) && !q;
   const view = viewOf(key);
   const limit = shownCount.get(key) ?? PAGE;
@@ -178,22 +180,7 @@ export function uploadSection(repo: RepoRecord, folder: string): HTMLElement {
     h(
       "div",
       { class: "folder-head" },
-      h(
-        "button",
-        {
-          class: "label",
-          type: "button",
-          title: `${folder} (upload folder)`,
-          onclick: () => {
-            if (store.collapsed.has(key)) store.collapsed.delete(key);
-            else store.collapsed.add(key);
-            emit("files");
-          },
-        },
-        h("span", { class: "chev" }, icon("chevron", 13)),
-        h("span", { style: "overflow:hidden;text-overflow:ellipsis" }, folder),
-        h("span", { class: "count" }, files ? String(files.length) : ""),
-      ),
+      folderLabel(key, folder, `${folder} (upload folder)`, !files ? "" : q ? `${shown.length} of ${files.length}` : String(files.length)),
       iconButton("plus", `Upload files to ${folder}`, () => picker.click(), { disabled: !!busy }),
       menuBtn,
       picker,

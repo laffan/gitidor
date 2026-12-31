@@ -8,7 +8,7 @@ import { folderKey, repoById, store } from "../lib/store";
 import * as actions from "../lib/actions";
 import { resolveAsset } from "../lib/site";
 import { matchUpload } from "../lib/upload-refs";
-import type { UploadEntry } from "../lib/types";
+import type { RepoRecord, UploadEntry } from "../lib/types";
 import type { UploadLink, UploadLinker } from "../editor/upload-refs-ext";
 import { assetUrl } from "./asset-url";
 import { mediaKind } from "./upload-menu";
@@ -31,24 +31,31 @@ function hidePeek() {
   peek = null;
 }
 
+/** An upload's picture (or an icon for its type), name, folder and size. */
+export function uploadCard(repo: RepoRecord, folder: string, entry: UploadEntry): HTMLElement {
+  const kind = mediaKind(entry.name);
+  const src = kind === "image" ? assetUrl(repo, "", `/${entry.path}`, true) : null;
+  return h(
+    "div",
+    { class: "peek-upload" },
+    src ? h("img", { src, alt: "", draggable: false }) : h("div", { class: "peek-glyph" }, icon(kind === "video" ? "film" : kind === "audio" ? "music" : "file", 34)),
+    h("div", { class: "peek-name" }, entry.name),
+    h("div", { class: "peek-sub" }, [folder, actions.size(entry.size)].join(" · ")),
+  );
+}
+
 function showPeek(anchor: HTMLElement, repoId: string, link: UploadLink) {
   hidePeek();
   const repo = repoById(repoId);
   const hit = uploadsOf(repoId).find((u) => u.entry.path === link.path);
   if (!repo || !hit) return;
   const { entry, folder } = hit;
-  const kind = mediaKind(entry.name);
-  const src = kind === "image" ? assetUrl(repo, "", `/${entry.path}`, true) : null;
-  const picture = src
-    ? h("img", { src, alt: "", draggable: false })
-    : h("div", { class: "peek-glyph" }, icon(kind === "video" ? "film" : kind === "audio" ? "music" : "file", 34));
+  const card = uploadCard(repo, folder, entry);
   const box = h(
     "div",
     { class: "upload-peek", role: "tooltip" },
-    picture,
-    h("div", { class: "peek-name" }, entry.name),
-    h("div", { class: "peek-sub" }, [folder, actions.size(entry.size)].join(" · ")),
-    h("div", { class: "peek-hint" }, kind ? "Click to open" : "Click to show in the Files column"),
+    card,
+    h("div", { class: "peek-hint" }, mediaKind(entry.name) ? "Click to open" : "Click to show in the Files column"),
   );
   document.body.appendChild(box);
   peek = box;
@@ -64,7 +71,7 @@ function showPeek(anchor: HTMLElement, repoId: string, link: UploadLink) {
     box.style.top = `${top}px`;
   };
   place();
-  if (picture instanceof HTMLImageElement) picture.addEventListener("load", place);
+  card.querySelector("img")?.addEventListener("load", place);
 }
 
 /** Go to an upload: open it in the viewer if it is media, and find it in the Files column. */

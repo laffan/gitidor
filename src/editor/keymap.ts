@@ -94,6 +94,7 @@ export const APP_SHORTCUTS: Shortcut[] = [
   { key: "Mod-Shift-y", label: "Show or hide the console", group: "App" },
   { key: "Mod-,", label: "Settings", group: "App" },
   { key: "Mod-n", label: "New post in the first folder", group: "App" },
+  { key: "Mod-hover", label: "Preview a file in the Files column", group: "App" },
 ];
 
 export function editorKeymap(): KeyBinding[] {

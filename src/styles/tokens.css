@@ -35,6 +35,7 @@
   --md-mark: rgba(29, 29, 31, 0.32);
   --md-front: rgba(29, 29, 31, 0.45);
   --highlight: rgba(255, 214, 10, 0.38);
+  --found: rgba(255, 196, 0, 0.5);
 
   --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   --mono-font: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -96,5 +97,6 @@ html[data-theme="dark"] {
   --md-mark: rgba(229, 229, 231, 0.3);
   --md-front: rgba(229, 229, 231, 0.42);
   --highlight: rgba(255, 214, 10, 0.25);
+  --found: rgba(255, 196, 0, 0.4);
   color-scheme: dark;
 }

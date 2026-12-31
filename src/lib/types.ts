@@ -220,6 +220,16 @@ export interface FileEntry {
   modified: number;
 }
 
+/** A post the search found by what is in it, frontmatter or text. */
+export interface SearchHit {
+  path: string;
+  /** The first matching lines, cut to the words around the match. A match in
+   *  the title is not among them. */
+  snippets: { text: string; front: boolean }[];
+  /** How many lines match, those in `snippets` included. */
+  lines: number;
+}
+
 export interface CloneProgress {
   requestId: string;
   received: number;
